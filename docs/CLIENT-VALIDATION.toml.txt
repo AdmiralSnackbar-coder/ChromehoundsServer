@@ -1,0 +1,61 @@
+# ============================================================================
+# Chrome Hounds netplay client config — LOCAL WAR BACKEND (sessions 10-11)
+# ============================================================================
+# STATUS: FULLY VALIDATED LIVE (session 11). The real title connects, signs
+# in, SAVES its online profile to the backend, and reads the live war state
+# (world server 1215). Complete working setup:
+#
+#   1. Client = OpenCombas/xenia-canary release 0aefcb3 (xenia.zip, 6.5MB).
+#   2. Create portable.txt next to the exe (storage/content/xstorage/patches
+#      then load from the exe folder).
+#   3. [Live] api_address/api_list -> http://<server>:36000 (below).
+#   4. [HID] keyboard_mode = 1  *** CRITICAL — the shipped 0 silently
+#      disables keyboard-as-controller while bindings log as registered ***
+#   5. [Live] xstorage_user_data_backend = true — routes the online-profile
+#      saves to the backend (fixes "Settings failed to save"; see below).
+#   6. Server side (XWS): xstorage=true AND the TitleManagedStorageArchive
+#      staged at src/xstorage/title/ (the CH_GlobalParam02.bnd download).
+#      Without both, the title probe 403s and the local XSTORAGE fallback
+#      fails (lowercase symlink vs uppercase resolve) -> save failure.
+#   7. LAUNCH QUOTING (PowerShell): Start-Process -ArgumentList @("path
+#      with spaces") does NOT quote -> xenia gets a truncated path ->
+#      "Failed to launch target: C00000BB". Use a single string with
+#      embedded quotes: -ArgumentList '"C:\path with spaces\game.iso"'
+#
+# VALIDATED LIVE (session 11, player "AdmiralSnackbar"):
+#   GET /whoami 200 -> GET /title/534507D4/ports 200 ->
+#   DELETE /DeleteSessions 200 -> POST /players 201 ->
+#   GET /title/534507D4/services 200 (discovery bridge) ->
+#   POST /players/find 404 (benign IP-keyed lookup) ->
+#   POST /xstorage/title/534507D4 201 ->
+#   GET /xstorage/title/534507D4/CH_GlobalParam02.bnd 200 (archive!) ->
+#   POST /xstorage/user/0.../title/534507D4 201 ->
+#   POST .../CH_OnlineProfile.bin 201 + CH_OnlinePartsData.bin 201 (SAVED!) ->
+#   UDP 1207: envelope seq 00000001 (status) ->
+#   UDP 1215: envelope seq 00000002 (WORLD READ — live war state served)
+#
+# OPERATIONAL NOTES:
+#   - The smoke suites mutate war-state.json: ALWAYS POST /war/reset before
+#     live play (a stale test maintenance window WILL show the in-game
+#     "server maintenance" countdown — validated live, byte-for-byte).
+#   - WAR RE-ENTRY RULE (session-11 root cause): after a sortie, the game
+#     saves its online profile to the backend; RE-ENTERING the war with that
+#     saved profile present makes the title try to RESUME the dead war
+#     session and hang at "connecting to the server" (status read OK, world
+#     read never fires). FIX: POST /war/clear-profile {"local":true} —
+#     clears CH_OnlineProfile.bin + CH_OnlinePartsData.bin (backend +
+#     client-local) and the next entry works. Fresh entries with an empty
+#     profile (GET -> 204) always work.
+#   - Post-sortie the title also tears down ALL its sockets (zero TCP/UDP
+#     while the "connecting" screen shows). Back out (Esc/B) + re-enter;
+#     fresh boots always work.
+#   - Suite order on a persistent state: reset -> smoke_udp -> smoke_war ->
+#     smoke_bridge -> smoke_p4.
+# ============================================================================
+
+[Live]
+api_address = "http://192.168.X.Y:36000/"
+api_list = "http://192.168.X.Y:36000"
+network_mode = 2
+upnp = true
+

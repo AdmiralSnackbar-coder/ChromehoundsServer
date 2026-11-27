@@ -35,7 +35,7 @@ export class AggregateSessionCommandHandler implements ICommandHandler<Aggregate
   }
 
   async downloadImageAsBase64(url: string): Promise<string> {
-    const response: string = await this.downloadContent(url, 'arraybuffer');
+    const response: string = await this.downloadContent(url, 'arraybuffer', 3000);
 
     if (response) {
       const base64 = Buffer.from(response, 'binary').toString('base64');
@@ -87,14 +87,14 @@ export class AggregateSessionCommandHandler implements ICommandHandler<Aggregate
     // URL, Timeout
     const backends: Array<[string, number]> = [];
 
-    backends.push([`https://archive.rushhosting.net/api/xml/${titleId}`, 1000]);
+    backends.push([`https://archive.rushhosting.net/api/xml/${titleId}`, 800]);
     backends.push([
       `https://raw.githubusercontent.com/wildmaster84/restored-media/refs/heads/main/${titleId}/${titleId.toLowerCase()}.xml`,
-      500,
+      400,
     ]);
     backends.push([
       `https://marketplace-xb.xboxlive.com/marketplacecatalog/v1/product/en-US/66ACD000-77FE-1000-9115-D802${titleId}?bodytypes=1.3&detailview=detaillevel5&pagenum=1&pagesize=1&stores=1&tiers=2.3&offerfilter=1&producttypes=1.5.18.19.20.21.22.23.30.34.37.46.47.61`,
-      1000,
+      800,
     ]);
 
     let title_xml: string = '';
@@ -224,7 +224,11 @@ export class AggregateSessionCommandHandler implements ICommandHandler<Aggregate
       if (title_info.TitleID) {
         title_info_cache.set(titleId, title_info);
       }
+
+      return title_info;
     }
+
+    return undefined;
   }
 
   async getHostGamertag(session: Session): Promise<string> {
@@ -327,9 +331,23 @@ export class AggregateSessionCommandHandler implements ICommandHandler<Aggregate
     for (const session of sessions) {
       const title_id = session.titleId.toString();
 
-      let game_title: string = await this.getTitleName(title_id);
-      const tile_icon: string = await this.getTitleTileIcon(title_id);
-      const title_info_json: object = await this.getTitleJsonInfo(title_id);
+      // Fetch title metadata (name, icon, JSON info) in parallel. Each call
+      // shares the cached XML download, so they fan out concurrently.
+      const [
+        game_title_raw,
+        tile_icon,
+        title_info_json,
+        HOST_PRESENCE_STRING,
+        HOST_GAMERTAG,
+      ] = await Promise.all([
+        this.getTitleName(title_id),
+        this.getTitleTileIcon(title_id),
+        this.getTitleJsonInfo(title_id),
+        this.getHostPresenceString(session),
+        this.getHostGamertag(session),
+      ]);
+
+      let game_title: string = game_title_raw;
 
       // Fallback to title from session
       if (!game_title) {
@@ -339,9 +357,6 @@ export class AggregateSessionCommandHandler implements ICommandHandler<Aggregate
       }
 
       const HOST_XUID: Xuid = session.getHostXUID;
-      const HOST_PRESENCE_STRING: string =
-        await this.getHostPresenceString(session);
-      const HOST_GAMERTAG: string = await this.getHostGamertag(session);
       const PlayerGamertags = new Array<string>();
 
       PlayerGamertags.push(HOST_GAMERTAG);

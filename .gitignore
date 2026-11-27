@@ -41,3 +41,6 @@ xws/xws.log
 xws/xws.err.log
 xws/logs/
 xws/tmsa_tmp/
+
+# Live user profile / parts data (never commit real player data)
+xws/src/xstorage/user/

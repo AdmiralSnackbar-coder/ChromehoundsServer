@@ -197,6 +197,15 @@
         <button id="act-up" class="ghost">Mark UP</button>
       </div>
     </div>
+    <div class="card">
+      <h2>Bots / Simulation</h2>
+      <div class="row">
+        <button id="act-bots-on">Enable bots</button>
+        <button id="act-bots-off" class="ghost">Disable bots</button>
+        <span id="st-bots" class="badge">—</span>
+      </div>
+      <div class="hint">When a session settles with fewer than 2 real teams, a bot fills the missing side so the battle still resolves (only for war-registered players).</div>
+    </div>
   </div>
 
   <div class="card" style="margin-bottom:14px">
@@ -221,6 +230,7 @@ const factionOrder = ['A','B','C'];
 const factionName = {A:'Alpha',B:'Bravo',C:'Charlie'};
 let selectedArea = null;
 let polling = true;
+let botsOn = false;
 let pollTimer = null;
 
 function fmt(n){ return (n==null||isNaN(n))?'—':Math.round(n).toLocaleString(); }
@@ -355,11 +365,14 @@ function renderSeason(season){
   const down = season?.serverDown;
   const el = $('#st-down');
   el.innerHTML = down ? '<span class="badge bdown">DOWN</span>' : '<span class="badge bup">UP</span>';
+  const bots = $('#st-bots');
+  if(bots) bots.textContent = botsOn ? 'ON' : 'OFF';
 }
 
 async function refresh(){
   try{
     const s = await api('/');
+    botsOn = !!s.botsEnabled;
     renderSeason(s.season||{});
     renderFactions(s.factions||[]);
     renderAreas(s.areas||[]);
@@ -422,6 +435,8 @@ $('#act-maint').addEventListener('click', ()=>{
 });
 $('#act-down').addEventListener('click', ()=>runAct(()=>api('/down',{down:1})));
 $('#act-up').addEventListener('click', ()=>runAct(()=>api('/down',{down:0})));
+$('#act-bots-on').addEventListener('click', ()=>runAct(()=>api('/bots',{enabled:true})));
+$('#act-bots-off').addEventListener('click', ()=>runAct(()=>api('/bots',{enabled:false})));
 $('#act-clearprofile').addEventListener('click', ()=>{
   if(!confirm('Clear the saved online profile?')) return;
   runAct(()=>api('/clear-profile',{local:$('#prof-local').value==='true'}));

@@ -78,6 +78,13 @@ export class WarAdminController {
     return { ok: true, start: start?.toISOString(), end: end?.toISOString() };
   }
 
+  /** P5: toggle bot-fill for single-team (AI-missing) sessions. */
+  @Post('bots')
+  bots(@Body() dto: { enabled: boolean }) {
+    this.war.state.setBotsEnabled(Boolean(dto?.enabled));
+    return { ok: true, botsEnabled: this.war.state.data.botsEnabled };
+  }
+
   /** P4: NeroStatus byte 63 — 0 = up, 1 = down. */
   @Post('down')
   down(@Body() dto: { down: number }) {

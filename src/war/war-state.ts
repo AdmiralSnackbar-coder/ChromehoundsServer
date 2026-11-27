@@ -88,7 +88,7 @@ export interface BridgeBattleRecord {
   areaId: number;
   winner: FactionCode;
   delta: number;
-  mode: string; // 'score' | 'admin'
+  mode: string; // 'score' | 'admin' | 'bot'
   flipped: boolean;
 }
 
@@ -118,6 +118,8 @@ export interface WarStateData {
   // --- P4 fields (WAR-BACKEND.md §6/§7) ---
   contributions: Record<string, ContributionRecord>; // gamertag -> battles/wins
   warHistory: SeasonHistoryRecord[]; // completed seasons
+  // --- bot simulation (P5) ---
+  botsEnabled: boolean; // when true, lone real players face AI opponents
 }
 
 // --- tunables (WAR-BACKEND.md §6) -------------------------------------------
@@ -197,6 +199,7 @@ export class WarState {
           data.processedBattles = data.processedBattles ?? {};
           data.contributions = data.contributions ?? {};
           data.warHistory = data.warHistory ?? [];
+          data.botsEnabled = data.botsEnabled ?? false;
           return data;
         }
       } catch {
@@ -235,6 +238,7 @@ export class WarState {
       processedBattles: {},
       contributions: {},
       warHistory: [],
+      botsEnabled: false,
     };
     return fresh;
   }
@@ -381,6 +385,76 @@ export class WarState {
       flipped: applied.flipped,
     };
     this.data.processedBattles[sessionId] = record;
+    this.save();
+    return record;
+  }
+
+  // --- bot simulation (P5) ----------------------------------------------------
+
+  setBotsEnabled(on: boolean): void {
+    this.data.botsEnabled = !!on;
+    this.save();
+  }
+
+  /**
+   * Fills the gap left by a missing opposing team with a simulated AI battle.
+   * The real players' faction is resolved by majority vote; the opponent is the
+   * area owner (if different) or a random alive faction. The winner is a
+   * weighted coin flip biased by garrison strength. Idempotent per session.
+   */
+  simulateBotBattle(
+    areaId: number,
+    realXuids: string[],
+    sessionId: string,
+  ): BridgeBattleRecord | null {
+    if (this.data.processedBattles[sessionId]) return null;
+    if (!this.data.botsEnabled) return null;
+
+    const area = this.data.areas.find((a) => a.areaId === areaId);
+    if (!area) return null;
+
+    const votes: Record<string, number> = {};
+    for (const xuid of realXuids) {
+      const f = this.factionByXuid(xuid);
+      if (f) votes[f] = (votes[f] || 0) + 1;
+    }
+    let realFaction: FactionCode | null = null;
+    let best = 0;
+    for (const [code, n] of Object.entries(votes)) {
+      if (n > best) { best = n; realFaction = code as FactionCode; }
+    }
+    if (!realFaction) return null;
+
+    const alive = this.data.factions
+      .filter((f) => !f.dead && f.countryCode !== realFaction);
+    let opponent: FactionCode;
+    if (area.owner !== realFaction && alive.some((f) => f.countryCode === area.owner)) {
+      opponent = area.owner;
+    } else if (alive.length) {
+      opponent = alive[Math.floor(Math.random() * alive.length)].countryCode;
+    } else {
+      opponent = realFaction; // no one left to fight; self-resolve
+    }
+
+    const realPower = this.faction(realFaction).troop_strength;
+    const oppPower = this.faction(opponent).troop_strength;
+    const ratio = (realPower - oppPower) / (realPower + oppPower || 1);
+    let pWin = 0.5 + (area.owner === realFaction ? 0.15 : -0.15) + ratio * 0.2;
+    pWin = Math.max(0.15, Math.min(0.85, pWin));
+    const winner: FactionCode = Math.random() < pWin ? realFaction : opponent;
+
+    const delta = Number(process.env.WAR_BOTS_DELTA) || 1000;
+    const applied = this.applyBattle(areaId, winner, delta, `bot:${sessionId}`);
+    const record: BridgeBattleRecord = {
+      at: new Date().toISOString(), areaId, winner, delta, mode: 'bot',
+      flipped: applied.flipped,
+    };
+    this.data.processedBattles[sessionId] = record;
+
+    for (const xuid of realXuids) {
+      const player = this.playerByXuid(xuid);
+      if (player) this.addContribution(player.gamertag, winner === realFaction);
+    }
     this.save();
     return record;
   }

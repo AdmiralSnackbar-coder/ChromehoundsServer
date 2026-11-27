@@ -198,6 +198,20 @@ export class XwsBridgeService implements OnModuleInit, OnModuleDestroy {
       teams.set(v.team, t);
     }
     if (teams.size < 2) {
+      const registered = allXuids.filter((xuid) => war.playerByXuid(xuid) != null);
+      const minPlayers = Number(process.env.WAR_BOTS_MIN_PLAYERS) || 2;
+      if (
+        registered.length >= Math.max(1, minPlayers) &&
+        war.data.botsEnabled
+      ) {
+        const rec = war.simulateBotBattle(areaId, registered, sessionId);
+        if (rec) {
+          this.logger.log(
+            `session ${sessionId}: BOTS filled ${teams.size} team(s) — winner ${rec.winner} ` +
+            `on area ${areaId}` + (rec.flipped ? ' — AREA FLIPPED' : ''));
+          return;
+        }
+      }
       this.logger.warn(
         `session ${sessionId}: only ${teams.size} arbitration team(s) — indeterminate, skipped`);
       return;

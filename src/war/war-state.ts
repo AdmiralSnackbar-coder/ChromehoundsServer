@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync, renameSync } from 'fs';
+import { existsSync, readFileSync, writeFileSync, renameSync, unlinkSync } from 'fs';
 import { join } from 'path';
 import { MAPS } from '../data/maps';
 import { humanBaselineStrength, randomFactionBuild, resolveBattle } from './combat';
@@ -229,7 +229,25 @@ export class WarState {
     // truncated war-state.json behind (load() falls back to a fresh seed).
     const tmp = `${this.file}.${process.pid}.tmp`;
     writeFileSync(tmp, JSON.stringify(this.data, null, 2));
-    renameSync(tmp, this.file);
+    // Windows (antivirus / indexer) can transiently lock the target so the
+    // rename fails with EPERM. Retry a few times with a short backoff rather
+    // than dropping this state snapshot.
+    let attempts = 0;
+    for (;;) {
+      try {
+        renameSync(tmp, this.file);
+        return;
+      } catch (err: any) {
+        attempts += 1;
+        const code = err && err.code;
+        if (attempts >= 5 || (code !== 'EPERM' && code !== 'EBUSY')) {
+          try { if (existsSync(tmp)) unlinkSync(tmp); } catch { /* best effort */ }
+          throw err;
+        }
+        const until = Date.now() + 50 * attempts;
+        while (Date.now() < until) { /* busy-wait backoff */ }
+      }
+    }
   }
 
   reset(): void {
@@ -494,6 +512,52 @@ export class WarState {
     }
     this.save();
     return record;
+  }
+
+  /**
+   * Autonomous bot-vs-bot battle (P5 scheduler).
+   *
+   * Unlike simulateBotBattle (a lone real player facing a bot), this pits two
+   * random *alive* factions against each other on a random area, so the war
+   * keeps drifting between factions even with no real players in a session.
+   * Each side rolls a random complete build; the combat model resolves the
+   * winner and fight stats; the delta scales with the winner's strength edge.
+   * Returns the applied ledger record, or null when bots are off or fewer than
+   * two factions are alive.
+   */
+  autoBotBattle(): BattleRecord | null {
+    if (!this.data.botsEnabled) return null;
+    const alive = this.data.factions.filter((f) => !f.dead);
+    if (alive.length < 2 || !this.data.areas.length) return null;
+
+    const area = this.data.areas[Math.floor(Math.random() * this.data.areas.length)];
+
+    // Two distinct indices (alive.length >= 2 guarantees a valid partner).
+    const i = Math.floor(Math.random() * alive.length);
+    let j = Math.floor(Math.random() * (alive.length - 1));
+    if (j >= i) j += 1;
+    const factionA = alive[i].countryCode;
+    const factionB = alive[j].countryCode;
+
+    const buildA = randomFactionBuild(factionA);
+    const buildB = randomFactionBuild(factionB);
+    const fight = resolveBattle(buildA.strength, buildB.strength);
+    const winner: FactionCode = fight.winner === 'A' ? factionA : factionB;
+    const loser: FactionCode = fight.winner === 'A' ? factionB : factionA;
+
+    const base = Number(process.env.WAR_BOTS_DELTA) || 1000;
+    const winStr = fight.winner === 'A' ? buildA.strength : buildB.strength;
+    const loseStr = fight.winner === 'A' ? buildB.strength : buildA.strength;
+    const edge = (winStr - loseStr) / (winStr + loseStr); // -1..1
+    const delta = Math.max(1, Math.round(base * (1 + edge)));
+
+    const applied = this.applyBattle(area.areaId, winner, delta, `bot:auto:${factionA}v${factionB}`);
+    applied.mode = 'bot';
+    applied.kills = fight.stats.kills;
+    applied.damage = fight.stats.damage;
+    applied.durationSec = fight.stats.durationSec;
+    applied.buildStrength = { real: winStr, bot: loseStr };
+    return applied;
   }
 
   // --- P4: contributions / presidents / seasons / maintenance (§6) -----------

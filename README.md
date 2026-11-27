@@ -111,6 +111,8 @@ The admin API listens on `:5000`; the game UDP services bind
 | `XWS_BRIDGE_POLL_SECONDS` | `5` | Arbitration poll interval |
 | `XWS_BRIDGE_SETTLE_SECONDS` | `10` | Settle window before applying a battle |
 | `WAR_BATTLE_DELTA` | `1000` | Per-battle area point delta |
+| `WAR_BOTS_INTERVAL_MINUTES` | `5` | Auto bot-battle cadence in minutes (floored at 1) |
+| `WAR_BOTS_DELTA` | `1000` | Base delta for auto bot-battles (scales with strength edge) |
 | `WAR_WINNER_MODE` | `score` | Winner arbitration mode |
 | `WAR_AREA_CONTEXT_ID` | `''` | Session-context convention for battle→area |
 | `XWS_XSTORAGE_ROOT` | vendored `xws/src/xstorage` | For `/war/clear-profile` |
@@ -198,6 +200,32 @@ model only produces a winner + fight stats for the admin dashboard.
 The battle log in the admin dashboard renders these stats on bot-resolved
 battles (`mode: "bot"`); real-vs-real battles have no stats line. The delta
 applied to the area scales with the winner's strength edge over the loser.
+
+## Autonomous bot-battle scheduler
+
+`src/war/war-bots.service.ts` runs a `setInterval` timer that plays a random
+bot-vs-bot battle on a fixed cadence, so the map keeps shifting between
+factions even when no humans are online. One cycle runs immediately at module
+init (if bots are enabled), then it repeats on the interval; each cycle also
+advances the war economy by one tick.
+
+- **`WAR_BOTS_INTERVAL_MINUTES`** — cadence in minutes (default `5`; floored
+  at `1`).
+- **`WAR_BOTS_DELTA`** — base point delta for each auto battle (default
+  `1000`). The applied delta scales with the winner's strength edge over the
+  loser, exactly as in P5, so a blowout moves the front more than a slugfest.
+- Each auto battle picks a random area, a random winner faction, and a random
+  opposing-faction bot build, then flows through the same
+  `applyBattle()` path as real matches (garrison shift, area flips,
+  capital-loss → faction death, season rollover).
+- The scheduler is a no-op while bots are disabled — the same `botsEnabled`
+  toggle the dashboard's bot button / `POST /war/bots` controls.
+
+The service is a thin façade over `WarState.autoBotBattle()` and shuts down
+cleanly on module destroy. The `war-state.json` writes are atomic
+(temp-file + rename) with a short retry/backoff on the intermittent Windows
+`EPERM`/`EBUSY` rename lock, so a transient antivirus/indexer lock no longer
+drops a state snapshot.
 
 ## Testing
 

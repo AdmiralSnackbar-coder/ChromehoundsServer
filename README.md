@@ -175,6 +175,30 @@ unset (dev mode), leave the field empty.
 3. Post-sortie the title also tears down all its sockets; back out (Esc/B) and
    re-enter. Fresh boots always work.
 
+## Bot simulation (combat model, P5)
+
+When a war session settles with fewer than two real teams, a bot fills the
+missing side so the battle still resolves. The fight is resolved server-side by
+the combat model in `src/war/combat.ts` — the client never sees parts; the
+model only produces a winner + fight stats for the admin dashboard.
+
+- **Real players** fight as a *neutral human baseline* — the average
+  price-weight of a complete build across all factions, a fixed strength
+  independent of garrison.
+- **The bot** rolls a random complete build for the opposing faction (one part
+  per `part_type`, faction-matched); the sum of those parts' shop prices is its
+  strength. A strong bot build usually wins, a weak one usually loses.
+- **`resolveBattle`** weighs the two strengths — the stronger side wins with a
+  probability proportional to the strength gap (a small edge never guarantees a
+  sweep) — and emits fight stats scaled by the differential: a blowout is short
+  and high-damage, a slugfest is long. The stats recorded per battle are:
+  `kills`, `damage`, `durationSec`, and the two build strengths
+  (`buildStrength.real` vs `buildStrength.bot`).
+
+The battle log in the admin dashboard renders these stats on bot-resolved
+battles (`mode: "bot"`); real-vs-real battles have no stats line. The delta
+applied to the area scales with the winner's strength edge over the loser.
+
 ## Testing
 
 ```bash
@@ -192,7 +216,7 @@ The smoke scripts use only the Python standard library.
 
 ```
 src/            NestJS app: UDP game services + war module
-  war/          Persistent war state, XWS bridge, admin controller
+  war/          Persistent war state, XWS bridge, admin controller, combat model
   services/     World/area/squad/shop/game UDP servers (now state-driven)
    data/         Factions, maps, parts, presidents, campaign parts
 public/         Admin dashboard (admin.html), served by the WAR backend

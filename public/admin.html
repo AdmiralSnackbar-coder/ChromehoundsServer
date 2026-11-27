@@ -204,7 +204,7 @@
         <button id="act-bots-off" class="ghost">Disable bots</button>
         <span id="st-bots" class="badge">—</span>
       </div>
-      <div class="hint">When a session settles with fewer than 2 real teams, a bot fills the missing side so the battle still resolves (only for war-registered players).</div>
+      <div class="hint">When a session settles with fewer than 2 real teams, a bot fills the missing side so the battle still resolves (only for war-registered players). The fight is resolved by the combat model — your side fights as a neutral human baseline, the bot rolls a random full build for the opposing faction (its parts' prices are its strength), and the log records kills, damage, fight duration, and the two build strengths.</div>
     </div>
   </div>
 
@@ -343,17 +343,30 @@ function renderSquads(squads){
 
 function renderLog(battleLog){
   const el = $('#log');
-  const list = (battleLog||[]).slice().sort((a,b)=>(b.timestamp||'')>(a.timestamp||'')?-1:1);
+  const list = (battleLog||[]).slice().sort((a,b)=>((b.at||b.timestamp)||'')>((a.at||a.timestamp)||'')?-1:1);
   if(!list.length){ el.innerHTML='<div class="hint">no battles recorded</div>'; return; }
   el.innerHTML = list.map(b=>{
     const w = b.winner;
     const ownClass = w==='A'?'bA':w==='B'?'bB':w==='C'?'bC':'';
+    let stats = '';
+    if(b.mode==='bot' || b.kills!=null){
+      const bs = b.buildStrength;
+      stats = `
+      <div class="meta statline">
+        bot fight —
+        ${b.kills!=null?b.kills+' kills · ':''}
+        ${b.damage!=null?fmt(b.damage)+' dmg · ':''}
+        ${b.durationSec!=null?b.durationSec+'s · ':''}
+        ${bs?('build '+fmt(bs.real)+' vs '+fmt(bs.bot)):''}
+      </div>`;
+    }
     return `<div>
       <span class="win ${ownClass}">${w}</span>
       area <b>${b.areaId}</b>
       <span class="meta">Δ ${fmt(b.delta)}</span>
       <span class="meta">${b.note?'— '+b.note:''}</span>
-      <span class="meta">${b.timestamp?fmtD(b.timestamp):''}</span>
+      <span class="meta">${b.at||b.timestamp?fmtD(b.at||b.timestamp):''}</span>
+      ${stats}
     </div>`;
   }).join('');
 }

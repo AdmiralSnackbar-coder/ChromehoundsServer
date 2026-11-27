@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync, renameSync } from 'fs';
 import { join } from 'path';
 import { MAPS } from '../data/maps';
+import { humanBaselineStrength, randomFactionBuild, resolveBattle } from './combat';
 
 // =============================================================================
 // Chrome Hounds persistent-war state (WAR-BACKEND.md §2 / §5 / §6).
@@ -81,6 +82,12 @@ export interface BattleRecord {
   delta: number;
   flipped: boolean;
   note?: string;
+  // combat model (P5) — present when the fight was resolved by combat.ts (bot battle)
+  mode?: string; // 'bot' | 'score' | 'admin'
+  kills?: number;
+  damage?: number;
+  durationSec?: number;
+  buildStrength?: { real: number; bot: number };
 }
 
 export interface BridgeBattleRecord {
@@ -90,6 +97,11 @@ export interface BridgeBattleRecord {
   delta: number;
   mode: string; // 'score' | 'admin' | 'bot'
   flipped: boolean;
+  // combat model (P5) — present when the fight was resolved by combat.ts
+  kills?: number;
+  damage?: number;
+  durationSec?: number;
+  buildStrength?: { real: number; bot: number };
 }
 
 export interface ContributionRecord {
@@ -399,8 +411,11 @@ export class WarState {
   /**
    * Fills the gap left by a missing opposing team with a simulated AI battle.
    * The real players' faction is resolved by majority vote; the opponent is the
-   * area owner (if different) or a random alive faction. The winner is a
-   * weighted coin flip biased by garrison strength. Idempotent per session.
+   * area owner (if different) or a random alive faction. The fight is resolved
+   * by the combat model: the players are a neutral human baseline strength, the
+   * bot rolls a random complete build for the opponent (price-weighted), and
+   * the winner + fight stats (kills/damage/duration) are produced by
+   * resolveBattle. Idempotent per session.
    */
   simulateBotBattle(
     areaId: number,
@@ -436,18 +451,40 @@ export class WarState {
       opponent = realFaction; // no one left to fight; self-resolve
     }
 
-    const realPower = this.faction(realFaction).troop_strength;
-    const oppPower = this.faction(opponent).troop_strength;
-    const ratio = (realPower - oppPower) / (realPower + oppPower || 1);
-    let pWin = 0.5 + (area.owner === realFaction ? 0.15 : -0.15) + ratio * 0.2;
-    pWin = Math.max(0.15, Math.min(0.85, pWin));
-    const winner: FactionCode = Math.random() < pWin ? realFaction : opponent;
+    // Combat model (P5): the real players fight as a neutral human baseline —
+    // a fixed strength independent of garrison. The bot rolls a random complete
+    // build for the opponent faction; its parts' prices are its strength. A
+    // strong bot build usually wins, a weak one usually loses.
+    const realStrength = humanBaselineStrength();
+    const botBuild = randomFactionBuild(opponent);
+    const botStrength = botBuild.strength;
 
-    const delta = Number(process.env.WAR_BOTS_DELTA) || 1000;
+    const fight = resolveBattle(realStrength, botStrength);
+    const winner: FactionCode = fight.winner === 'A' ? realFaction : opponent;
+
+    // Delta scales with how decisive the win was: the winner's strength edge
+    // over the loser, clamped to a sensible band around the base delta.
+    const base = Number(process.env.WAR_BOTS_DELTA) || 1000;
+    const winStr = fight.winner === 'A' ? realStrength : botStrength;
+    const loseStr = fight.winner === 'A' ? botStrength : realStrength;
+    const edge = (winStr - loseStr) / (winStr + loseStr); // -1..1
+    const delta = Math.max(1, Math.round(base * (1 + edge)));
+
     const applied = this.applyBattle(areaId, winner, delta, `bot:${sessionId}`);
+    // Surface the combat stats on the battles-ledger entry (same object reference)
+    // so the admin dashboard log renders them uniformly with the rest of the war.
+    applied.mode = 'bot';
+    applied.kills = fight.stats.kills;
+    applied.damage = fight.stats.damage;
+    applied.durationSec = fight.stats.durationSec;
+    applied.buildStrength = { real: realStrength, bot: botStrength };
     const record: BridgeBattleRecord = {
       at: new Date().toISOString(), areaId, winner, delta, mode: 'bot',
       flipped: applied.flipped,
+      kills: fight.stats.kills,
+      damage: fight.stats.damage,
+      durationSec: fight.stats.durationSec,
+      buildStrength: { real: realStrength, bot: botStrength },
     };
     this.data.processedBattles[sessionId] = record;
 

@@ -115,6 +115,7 @@ The admin API listens on `:5000`; the game UDP services bind
 | `WAR_AREA_CONTEXT_ID` | `''` | Session-context convention for battle→area |
 | `XWS_XSTORAGE_ROOT` | vendored `xws/src/xstorage` | For `/war/clear-profile` |
 | `CLIENT_XSTORAGE_ROOT` | — | Xenia install's `xstorage` folder (for `clear-profile` with `local:true`) |
+| `WAR_ADMIN_KEY` | — (dev: open) | When set, every `/war` request must carry it in the `x-admin-key` header (the admin dashboard sends it). Leave unset for local dev / smoke tests. |
 
 ## War admin API (`:5000`, no authentication — bind loopback / firewall)
 
@@ -130,11 +131,36 @@ The admin API listens on `:5000`; the game UDP services bind
 | `POST` | `/war/down` | `{down: 0\|1}` |
 | `POST` | `/war/clear-profile` | `{local?}` (war re-entry fix) |
 
-**Security note:** the admin API has no authentication. A public deployment must
-bind it to loopback or firewall it, or anyone can reset the war mid-season.
-Xenia-WebServices is XUID-trusting (any client can claim any identity) — fine
-for a friends/community server, impersonate-able on a public one until auth is
-added.
+**Security note:** the admin API is guarded by `WAR_ADMIN_KEY`. When the env
+var is unset the endpoints are **open** (dev mode) and the server logs a
+warning — only do that on loopback. For any deployment reachable beyond
+localhost, set `WAR_ADMIN_KEY` and send it in the `x-admin-key` header, or
+firewall port 5000. Xenia-WebServices is XUID-trusting (any client can claim
+any identity) — fine for a friends/community server, impersonate-able on a
+public one until auth is added.
+
+## Admin dashboard
+
+A single self-contained HTML page (`public/admin.html`) is served by the WAR
+backend — no build step, no separate frontend. It wraps every endpoint in the
+admin API above: live faction table + territory map, sortie targets, players,
+squads, the battle log, and action panels for each `POST` endpoint. It polls
+`GET /war` every few seconds and lets you toggle that on/off.
+
+Access it once `node dist/main.js` is running:
+
+- `http://localhost:5000/admin` — redirects to the page
+- `http://localhost:5000/admin.html` — the page itself
+
+**Admin key:** if you set `WAR_ADMIN_KEY`, paste the same value into the
+"Admin key" field in the page (it is stored in your browser's `localStorage`
+and sent as the `x-admin-key` header on every call). If you left the key
+unset (dev mode), leave the field empty.
+
+> The dashboard makes no changes on its own — it only renders state. Every
+> button maps 1:1 to the `POST /war/...` endpoints in the table above, so the
+> curl examples still apply. Reset / season-roll / down are destructive and are
+> labelled as such in the UI.
 
 ## Operational rules (validated live)
 
@@ -168,7 +194,8 @@ The smoke scripts use only the Python standard library.
 src/            NestJS app: UDP game services + war module
   war/          Persistent war state, XWS bridge, admin controller
   services/     World/area/squad/shop/game UDP servers (now state-driven)
-  data/         Factions, maps, parts, presidents, campaign parts
+   data/         Factions, maps, parts, presidents, campaign parts
+public/         Admin dashboard (admin.html), served by the WAR backend
 xws/            Vendored Xenia-WebServices (MIT, Alex Newark), patches applied
 docs/           PROTOCOL.md, WAR-BACKEND.md, CLIENT-VALIDATION.toml.txt
 smoke/          107-check regression suite

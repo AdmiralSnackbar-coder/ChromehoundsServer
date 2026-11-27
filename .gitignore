@@ -33,3 +33,11 @@ coverage/
 
 # Persistent war state (live data, not source)
 war-state.json
+
+# Xenia-WebServices vendor copy (MIT, Alex Newark) — extra artifacts
+xws/tmsa.zip
+xws/hero.jpg
+xws/xws.log
+xws/xws.err.log
+xws/logs/
+xws/tmsa_tmp/

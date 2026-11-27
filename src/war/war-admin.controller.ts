@@ -93,18 +93,18 @@ export class WarAdminController {
    * world read never fires). Clearing the profile restores the fresh-entry
    * path (profile GET -> 204 -> parts upload -> world read).
    *
-   * Paths: XWS_XSTORAGE_ROOT (default: sibling ../Xenia-WebServices-main/
-   * src/xstorage) locates the backend files. Set local=true AND
-   * CLIENT_XSTORAGE_ROOT (your xenia netplay install's xstorage folder)
-   * to also clear the client-local copies.
-   */
+    * Paths: XWS_XSTORAGE_ROOT (default: the vendored xws/src/xstorage in
+    * this repo) locates the backend files. Set local=true AND
+    * CLIENT_XSTORAGE_ROOT (your xenia netplay install's xstorage folder)
+    * to also clear the client-local copies.
+    */
   @Post('clear-profile')
   clearProfile(@Body() dto: { local?: boolean }) {
     const { unlinkSync, existsSync } = require('fs');
     const path = require('path');
     const xwsRoot = process.env.XWS_XSTORAGE_ROOT
       ? path.resolve(process.env.XWS_XSTORAGE_ROOT)
-      : path.resolve(process.cwd(), '..', 'Xenia-WebServices-main', 'src', 'xstorage');
+      : path.resolve(process.cwd(), 'xws', 'src', 'xstorage');
     const userDir = path.join(xwsRoot, 'user', '0000000000000000', 'title', '534507D4');
     const clientRoot = process.env.CLIENT_XSTORAGE_ROOT
       ? path.resolve(process.env.CLIENT_XSTORAGE_ROOT)

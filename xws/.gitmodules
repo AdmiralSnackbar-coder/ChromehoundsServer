@@ -1,0 +1,3 @@
+# The title data archive (src/xstorage/title) is vendored directly in this
+# repo (see .gitattributes for its binary handling) instead of being a
+# git submodule, so a plain clone is all you need.

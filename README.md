@@ -53,15 +53,18 @@ them with a real persistent war:
 ## Legal / disclaimer
 
 - Not affiliated with SEGA or FromSoftware. Chrome Hounds, Neroimus, and
-  related names are trademarks of their respective owners, used here
-  descriptively (nominative fair use).
-- Players must own the game. No game code, assets, or decryption keys are
-  redistributed by this repository. The client (Xenia Canary netplay) is
-  obtained from the OpenCombas releases; the game ISO is the user's own.
-- This repository contains only clean-room server code implementing observed
-  wire behavior, plus interoperability documentation. Same legal posture as
-  upstream OpenCombas (public since 2025) and other community revival
-  projects.
+  related names are trademarks of their owners, used here descriptively
+  (nominative fair use).
+- **Players must own the game.** The ISO is yours; the client (Xenia Canary
+  netplay) comes from the OpenCombas releases.
+- One exception to "no game content": the vendored XWS copy in `xws/`
+  includes `CH_GlobalParam02.bnd` (a title-managed storage archive, ~218 KB
+  of non-executable gameplay configuration) because the game needs it to
+  enter the war. It is already distributed publicly by the upstream XWS
+  ecosystem (AdrianCassar's title-archive repo). Everything else here is
+  clean-room server code and interoperability documentation, the same legal
+  posture as upstream OpenCombas (public since 2025) and other community
+  revival projects.
 - Licensed under **GPL-3.0** (inherited from `open-combas-server-js`). See
   `LICENSE`.
 
@@ -71,14 +74,24 @@ them with a real persistent war:
 - A running MongoDB instance for the XWS bridge (the smoke setup uses an
   in-memory mongo pinned to `127.0.0.1:27317`).
 - [Xenia-WebServices](https://github.com/OpenCombas) (Alex Newark, MIT)
-  running with `xstorage=true`. See `docs/CLIENT-VALIDATION.toml.txt` for the
-  validated stack layout.
+  running with `xstorage=true`. A ready-to-run copy (with this repo's patches
+  already applied) is vendored in `xws/` — see Quickstart. See
+  `docs/CLIENT-VALIDATION.toml.txt` for the validated stack layout.
 - The Xenia Canary netplay client from the OpenCombas releases.
 - Players own the game.
 
 ## Quickstart
 
 ```bash
+# 1) XWS (vendored copy — patches already applied)
+cd xws
+npm install
+npm run build
+# xws/.env (see xws/.env.template), then:
+node dist/main.js          # listens on :36000
+cd ..
+
+# 2) war backend
 npm install
 npm run build
 # set env vars (see Configuration), then:
@@ -100,7 +113,7 @@ The admin API listens on `:5000`; the game UDP services bind
 | `WAR_BATTLE_DELTA` | `1000` | Per-battle area point delta |
 | `WAR_WINNER_MODE` | `score` | Winner arbitration mode |
 | `WAR_AREA_CONTEXT_ID` | `''` | Session-context convention for battle→area |
-| `XWS_XSTORAGE_ROOT` | sibling `../Xenia-WebServices-main/src/xstorage` | For `/war/clear-profile` |
+| `XWS_XSTORAGE_ROOT` | vendored `xws/src/xstorage` | For `/war/clear-profile` |
 | `CLIENT_XSTORAGE_ROOT` | — | Xenia install's `xstorage` folder (for `clear-profile` with `local:true`) |
 
 ## War admin API (`:5000`, no authentication — bind loopback / firewall)
@@ -128,11 +141,11 @@ added.
 1. `POST /war/reset` before any live play — the smoke suites mutate
    `war-state.json`, and a stale test maintenance window WILL surface as the
    in-game "server maintenance" countdown.
-2. After a sortie, before re-entering the war: `POST /war/clear-profile
-   {"local":true}`. The game's saved online profile is a
-   "war-session-in-progress" snapshot; re-entering with it present makes the
-   title try to resume the dead session and hang at "connecting to the
-   server". Clearing restores the fresh-entry path.
+2. The re-entry quirk is handled server-side: the XWS server always returns
+   204 (empty) for `CH_OnlineProfile.bin` reads, so the title always creates
+   a fresh profile and enters cleanly. No manual `clear-profile` needed.
+   Settings persist in `CH_OnlinePartsData.bin` (not affected by the quirk).
+   See `patches/` for the required XWS fixes.
 3. Post-sortie the title also tears down all its sockets; back out (Esc/B) and
    re-enter. Fresh boots always work.
 
@@ -156,6 +169,7 @@ src/            NestJS app: UDP game services + war module
   war/          Persistent war state, XWS bridge, admin controller
   services/     World/area/squad/shop/game UDP servers (now state-driven)
   data/         Factions, maps, parts, presidents, campaign parts
+xws/            Vendored Xenia-WebServices (MIT, Alex Newark), patches applied
 docs/           PROTOCOL.md, WAR-BACKEND.md, CLIENT-VALIDATION.toml.txt
 smoke/          107-check regression suite
 patches/        Required patches for upstream dependencies (see below)
@@ -170,20 +184,24 @@ patches/        Required patches for upstream dependencies (see below)
   traffic transcript + client gotchas (keyboard mode, portable.txt, ISO
   launch quoting, xstorage).
 
-## Known issue: Xenia-WebServices upload handler
+## Vendored Xenia-WebServices (`xws/`)
 
-Xenia-WebServices' `XStorageUploadCommandHandler` has a latent bug: when an
-uploaded file already exists on disk with *different* content, it compares
-buffers, finds them unequal, sets the result to "Uploaded" — but never calls
-`writeFile`, so the new content is silently dropped. This causes
-"settings failed to save" in-game. The fix (an `else` branch that writes the
-new buffer) is in `patches/xws/application/commandHandlers/`. Apply it to
-your XWS install before running.
+This repo vendors a ready-to-run copy of
+[Xenia-WebServices](https://github.com/OpenCombas) (Alex Newark, MIT — see
+`xws/LICENSE`) with both `patches/` fixes already applied, so the whole stack
+works out of the box:
 
-`CH_GlobalParam02.bnd` (the title-managed storage archive the game downloads
-at war entry) is game-derived data and is **not** redistributed here. Stage
-it into your XWS at `src/xstorage/title/534507D4/` (capture it from your own
-session or source it from your game files).
+- the **upload-handler fix** (`XStorageUploadCommandHandler`) and
+- the **re-entry quirk fix** (`xstorage.controller` serving 204 for
+  `CH_OnlineProfile.bin`).
+
+If you run your own XWS install instead, apply the files under `patches/` to
+it (see `patches/README.md`).
+
+The vendored copy also includes `CH_GlobalParam02.bnd` (the title-managed
+storage archive the game downloads at war entry). It is game-derived data —
+own the game before using this stack, and note that upstream XWS already
+distributes the same archive publicly.
 
 ## Credits
 

@@ -1,6 +1,7 @@
-import socket, struct, time, sys, json, urllib.request
+import socket, struct, time, sys, json, os, urllib.request
 
 HOST = "127.0.0.1"
+ADMIN_KEY = os.environ.get("WAR_ADMIN_KEY")  # send as x-admin-key when set
 WAR = "http://127.0.0.1:5000"
 XWS = "http://127.0.0.1:36000"
 TITLE = "534507D4"
@@ -14,10 +15,13 @@ def check(name, cond, detail=""):
 
 
 def http(base, method, path, body=None):
+    headers = {"Content-Type": "application/json"}
+    if ADMIN_KEY:
+        headers["x-admin-key"] = ADMIN_KEY
     req = urllib.request.Request(
         f"{base}{path}", method=method,
         data=json.dumps(body).encode() if body is not None else None,
-        headers={"Content-Type": "application/json"})
+        headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=6) as r:
             raw = r.read()

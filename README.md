@@ -1,99 +1,195 @@
-# Chromehounds Server — Neroimus War backend
+# Chromehounds Server
 
-NestJS (TypeScript) backend that recreates the **Chrome Hounds** online
-multiplayer transport for the "Neroimus War" mode. It speaks the reverse-
-engineered game protocol over 10 UDP endpoints (SQUAD / GAME / WORLD / AREA /
-SHOP) plus an HTTP admin/ops API, and bridges state to a running
-Xenia-WebServices (XWS) instance for profile/shop persistence.
+A persistent-world (**Neroimus War**) backend for Chrome Hounds, built on the
+[OpenCombas](https://github.com/OpenCombas) revival stack. This repository is a
+fork of OpenCombas's `open-combas-server-js` that implements the war itself —
+dynamic territory ownership, squads, the war economy, seasons, presidents,
+maintenance windows, and match results feeding back into the map — which the
+upstream free-battle stack serves only as static placeholders.
 
-The in-game combat path itself is vanilla XNet P2P over host Winsock (see
-[`docs/PROTOCOL.md`](docs/PROTOCOL.md)) — this project provides the lobby /
-shop / world / war-dynamics server that the protocol map calls for.
+Validated end-to-end against the genuine game client running in the Xenia
+Canary netplay emulator: boot handshake, profile saves, the discovery bridge,
+title-archive downloads, live war state on the wire, a registered player in
+the persistent war registry, and the dynamic status clock.
+
+## What this adds over upstream
+
+OpenCombas (public since the 2025 revival) currently supports 6v6 "free"
+battles. Its world/area/squad/shop services are static: hardcoded factions,
+a fixed map, always-empty squads, no result ingestion. This fork replaces
+them with a real persistent war:
+
+- **Dynamic `FactionData`** (per-area owner, revenue, capital) read from a
+  persistent JSON state instead of hardcoded bytes.
+- **Area ownership flips** driven by real match arbitration: the XWS bridge
+  watches Xenia-WebServices' MongoDB for `ARBITRATION`-status sessions,
+  applies TrueSkill-style scoring (RELATIVE_SCORE statId 100 / SESSION_TEAM
+  statId 101), and flips the target area. Idempotent per session.
+- **Battle-to-area mapping** via the session-context convention, war-side
+  sortie targets (`POST /war/sortie`), and a `WAR_DEFAULT_AREA` fallback.
+- **Squad persistence** (upsert, byte-0 status + name at +1) and
+  squad-targeted sorties.
+- **Contributions** (per-player and per-squad merit) and **presidents**
+  (one per faction).
+- **War economy** — economy-driven shops, capture lot `D`, stock/price
+  rendering from live state.
+- **Seasons** — manual and auto rollover with president rotation and a
+  capital-loss → dead-faction rule.
+- **Maintenance windows** and the **NeroStatus server-down flag** (byte 63)
+  that the lobby dialogs render.
+- **War re-entry fix** — clearing the saved online profile restores the
+  fresh-entry path (see Operational rules).
+
+## Validation
+
+- 107 automated checks across `smoke/smoke_udp.py` (34), `smoke/smoke_war.py`
+  (28), `smoke/smoke_bridge.py` (19), `smoke/smoke_p4.py` (26).
+- Live client validation: login, profile saves, discovery bridge, title-archive
+  download (`CH_GlobalParam02.bnd`), status/world reads, sortie, and the
+  re-entry quirk root-caused (see `docs/CLIENT-VALIDATION.toml.txt`).
+- The full battle pipeline (match → arbitration → bridge → area flip) requires
+  a second player/instance; solo sorties correctly produce no arbitration.
+
+## Legal / disclaimer
+
+- Not affiliated with SEGA or FromSoftware. Chrome Hounds, Neroimus, and
+  related names are trademarks of their respective owners, used here
+  descriptively (nominative fair use).
+- Players must own the game. No game code, assets, or decryption keys are
+  redistributed by this repository. The client (Xenia Canary netplay) is
+  obtained from the OpenCombas releases; the game ISO is the user's own.
+- This repository contains only clean-room server code implementing observed
+  wire behavior, plus interoperability documentation. Same legal posture as
+  upstream OpenCombas (public since 2025) and other community revival
+  projects.
+- Licensed under **GPL-3.0** (inherited from `open-combas-server-js`). See
+  `LICENSE`.
 
 ## Requirements
 
-- Node.js **>= 20** (developed on 24) and npm
-- An emulated title client (Xenia canary) and a **live Xenia-WebServices
-  instance on `127.0.0.1:36000`** for the smoke tests and profile/shop
-  persistence. The server itself runs without XWS; XWS is only needed for
-  bridge / clear-profile features.
+- Node.js 18+ (tested on 24)
+- A running MongoDB instance for the XWS bridge (the smoke setup uses an
+  in-memory mongo pinned to `127.0.0.1:27317`).
+- [Xenia-WebServices](https://github.com/OpenCombas) (Alex Newark, MIT)
+  running with `xstorage=true`. See `docs/CLIENT-VALIDATION.toml.txt` for the
+  validated stack layout.
+- The Xenia Canary netplay client from the OpenCombas releases.
+- Players own the game.
 
-## Install & run
+## Quickstart
 
 ```bash
 npm install
 npm run build
-npm run start:prod          # or: npm run start:dev  (watch mode)
+# set env vars (see Configuration), then:
+node dist/main.js
 ```
 
-On boot the HTTP admin API listens on **:5000** and the UDP services bind to
-their ports (table below). Configure via environment variables — copy
-`.env.example` to `.env` or export them in your shell; every variable has a
-sane default.
+The admin API listens on `:5000`; the game UDP services bind
+`1204, 1207, 1208, 1215, 1216, 1255, 1257, 1388, 1395, 1397`.
+
+## Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `XWS_MONGO_URI` | — (required for bridge) | Xenia-WebServices MongoDB URI |
+| `WAR_STATE_FILE` | `./war-state.json` | Persistent war state path |
+| `WAR_TITLE_ID` | `534507D4` | Title ID |
+| `XWS_BRIDGE_POLL_SECONDS` | `5` | Arbitration poll interval |
+| `XWS_BRIDGE_SETTLE_SECONDS` | `10` | Settle window before applying a battle |
+| `WAR_BATTLE_DELTA` | `1000` | Per-battle area point delta |
+| `WAR_WINNER_MODE` | `score` | Winner arbitration mode |
+| `WAR_AREA_CONTEXT_ID` | `''` | Session-context convention for battle→area |
+| `XWS_XSTORAGE_ROOT` | sibling `../Xenia-WebServices-main/src/xstorage` | For `/war/clear-profile` |
+| `CLIENT_XSTORAGE_ROOT` | — | Xenia install's `xstorage` folder (for `clear-profile` with `local:true`) |
+
+## War admin API (`:5000`, no authentication — bind loopback / firewall)
+
+| Method | Path | Body |
+|---|---|---|
+| `GET` | `/war` | — |
+| `POST` | `/war/reset` | — (clean season-1 state) |
+| `POST` | `/war/battle` | `{areaId, winner: A\|B\|C, delta?, note?}` |
+| `POST` | `/war/tick` | `{times?}` |
+| `POST` | `/war/sortie` | `{gamertag\|squad, areaId}` |
+| `POST` | `/war/season/roll` | `{winner?}` |
+| `POST` | `/war/maintenance` | `{hoursFromNow?, durationHours?}` or `{start, end}` |
+| `POST` | `/war/down` | `{down: 0\|1}` |
+| `POST` | `/war/clear-profile` | `{local?}` (war re-entry fix) |
+
+**Security note:** the admin API has no authentication. A public deployment must
+bind it to loopback or firewall it, or anyone can reset the war mid-season.
+Xenia-WebServices is XUID-trusting (any client can claim any identity) — fine
+for a friends/community server, impersonate-able on a public one until auth is
+added.
+
+## Operational rules (validated live)
+
+1. `POST /war/reset` before any live play — the smoke suites mutate
+   `war-state.json`, and a stale test maintenance window WILL surface as the
+   in-game "server maintenance" countdown.
+2. After a sortie, before re-entering the war: `POST /war/clear-profile
+   {"local":true}`. The game's saved online profile is a
+   "war-session-in-progress" snapshot; re-entering with it present makes the
+   title try to resume the dead session and hang at "connecting to the
+   server". Clearing restores the fresh-entry path.
+3. Post-sortie the title also tears down all its sockets; back out (Esc/B) and
+   re-enter. Fresh boots always work.
+
+## Testing
 
 ```bash
-npm test                    # jest unit tests
-npm run lint                # eslint
-python smoke/smoke_udp.py   # requires a live XWS + running server
+# ALWAYS reset first — the suites mutate war-state.json
+curl -X POST http://127.0.0.1:5000/war/reset
+python smoke/smoke_udp.py      # 34 checks
+python smoke/smoke_war.py      # 28 checks
+python smoke/smoke_bridge.py   # 19 checks
+python smoke/smoke_p4.py       # 26 checks
 ```
 
-## Ports
+The smoke scripts use only the Python standard library.
 
-| Port | Proto | Service (NestJS) |
-|------|-------|------------------|
-| **5000** | TCP/HTTP | Admin / ops API (`/war`) |
-| **1204** | UDP | Squad |
-| **1207** | UDP | Game / Lobby |
-| **1215** | UDP | World (no-update) |
-| **1216** | UDP | Area |
-| **1255** | UDP | World (update) |
-| **1257** | UDP | Shop (update) |
-| **1388** | UDP | Shop (retail) |
-| **1395** | UDP | World (wtf) |
-| **1397** | UDP | Shop (retail title-update) |
-| **36000** | TCP | Xenia-WebServices (external, not in this repo) |
+## Repository layout
 
-## Admin / ops API (`:5000`)
+```
+src/            NestJS app: UDP game services + war module
+  war/          Persistent war state, XWS bridge, admin controller
+  services/     World/area/squad/shop/game UDP servers (now state-driven)
+  data/         Factions, maps, parts, presidents, campaign parts
+docs/           PROTOCOL.md, WAR-BACKEND.md, CLIENT-VALIDATION.toml.txt
+smoke/          107-check regression suite
+patches/        Required patches for upstream dependencies (see below)
+```
 
-Base path `/war`. All endpoints return JSON.
+## Documentation
 
-| Method | Path | Purpose |
-|--------|------|---------|
-| `GET` | `/war` | Current war state snapshot |
-| `POST` | `/war/battle` | Start / drive a battle |
-| `POST` | `/war/tick` | Advance the war clock one tick |
-| `POST` | `/war/reset` | Reset war state |
-| `POST` | `/war/sortie` | Record a sortie |
-| `POST` | `/war/season/roll` | Roll a new season |
-| `POST` | `/war/maintenance` | Enter maintenance mode |
-| `POST` | `/war/down` | Take the war offline |
-| `POST` | `/war/clear-profile` | Delete cached profile bins (XWS + optional client root) |
+- `docs/PROTOCOL.md` — byte-level wire contract (envelope, endpoint tables,
+  status wire, discovery bridge, write path, schema templates).
+- `docs/WAR-BACKEND.md` — design doc (P0–P4 all DONE).
+- `docs/CLIENT-VALIDATION.toml.txt` — complete working client setup + live
+  traffic transcript + client gotchas (keyboard mode, portable.txt, ISO
+  launch quoting, xstorage).
 
-## Environment variables
+## Known issue: Xenia-WebServices upload handler
 
-All optional; defaults shown. Set via `.env`, the process env, or shell.
+Xenia-WebServices' `XStorageUploadCommandHandler` has a latent bug: when an
+uploaded file already exists on disk with *different* content, it compares
+buffers, finds them unequal, sets the result to "Uploaded" — but never calls
+`writeFile`, so the new content is silently dropped. This causes
+"settings failed to save" in-game. The fix (an `else` branch that writes the
+new buffer) is in `patches/xws/application/commandHandlers/`. Apply it to
+your XWS install before running.
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `WAR_STATE_FILE` | `./war-state.json` | Persistent war-state file (cwd-relative) |
-| `XWS_XSTORAGE_ROOT` | `../Xenia-WebServices-main/src/xstorage` | XWS xstorage root for profile ops |
-| `CLIENT_XSTORAGE_ROOT` | *(unset → skipped)* | Client-side xstorage root (optional) |
-| `WAR_TITLE_ID` | `534507D4` | Title ID (uppercased) |
-| `XWS_BRIDGE_POLL_SECONDS` | `5` | XWS bridge poll interval |
-| `XWS_BRIDGE_SETTLE_SECONDS` | `10` | XWS bridge settle window |
-| `WAR_BATTLE_DELTA` | `1000` | Battle score delta |
-| `WAR_WINNER_MODE` | `score` | Winner resolution mode |
-| `WAR_AREA_CONTEXT_ID` | `""` | Area context ID |
-| `WAR_DEFAULT_AREA` | `0` | Default area index |
-| `XWS_MONGO_URI` | *(unset → in-memory)* | Mongo URI for XWS persistence |
+`CH_GlobalParam02.bnd` (the title-managed storage archive the game downloads
+at war entry) is game-derived data and is **not** redistributed here. Stage
+it into your XWS at `src/xstorage/title/534507D4/` (capture it from your own
+session or source it from your game files).
 
-## Docs
+## Credits
 
-- [`docs/PROTOCOL.md`](docs/PROTOCOL.md) — transport / patch / relay protocol map
-- [`docs/WAR-BACKEND.md`](docs/WAR-BACKEND.md) — war-dynamics backend design
-- [`docs/CLIENT-VALIDATION.toml.txt`](docs/CLIENT-VALIDATION.toml.txt) — live client validation transcript
-- [`smoke/`](smoke/) — 4 Python smoke suites (bridge, P4, UDP, war)
-
-## License
-
-GPL-3.0 — see [LICENSE](LICENSE).
+- [OpenCombas](https://github.com/OpenCombas) — the revival stack this forks
+  (netplay xenia fork, game servers, installer, GNS relay).
+- [Xenia-WebServices](https://github.com/OpenCombas) (Alex Newark, MIT) — the
+  XLive-equivalent HTTP API this pairs with.
+- Xenia Canary (BSD-3) — the emulator the client runs on.
+- The Chrome Hounds community, for keeping the game alive since 2010.

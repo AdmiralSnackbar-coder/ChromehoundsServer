@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, readFileSync, writeFileSync, renameSync } from 'fs';
 import { join } from 'path';
 import { MAPS } from '../data/maps';
 
@@ -89,6 +89,7 @@ export interface BridgeBattleRecord {
   winner: FactionCode;
   delta: number;
   mode: string; // 'score' | 'admin'
+  flipped: boolean;
 }
 
 export interface ContributionRecord {
@@ -208,7 +209,12 @@ export class WarState {
   }
 
   save(): void {
-    writeFileSync(this.file, JSON.stringify(this.data, null, 2));
+    // Atomic write: dump to a temp file, then rename over the target.
+    // rename() is atomic on NTFS, so a crash mid-write can never leave a
+    // truncated war-state.json behind (load() falls back to a fresh seed).
+    const tmp = `${this.file}.${process.pid}.tmp`;
+    writeFileSync(tmp, JSON.stringify(this.data, null, 2));
+    renameSync(tmp, this.file);
   }
 
   reset(): void {
@@ -369,9 +375,10 @@ export class WarState {
     if (this.data.processedBattles[sessionId]) {
       return null; // already applied (arbitration is reported redundantly)
     }
-    this.applyBattle(areaId, winner, delta, `bridge:${sessionId}`);
+    const applied = this.applyBattle(areaId, winner, delta, `bridge:${sessionId}`);
     const record: BridgeBattleRecord = {
       at: new Date().toISOString(), areaId, winner, delta, mode,
+      flipped: applied.flipped,
     };
     this.data.processedBattles[sessionId] = record;
     this.save();

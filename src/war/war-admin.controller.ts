@@ -1,9 +1,13 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
 import { WarStateService } from './war-state';
+import { AdminAuthGuard } from './admin-auth.guard';
 
 // Admin/ops API on the existing HTTP listener (:5000) — drives and verifies
 // the war dynamics without a game client (WAR-BACKEND.md §7 test harness).
+// Auth: set WAR_ADMIN_KEY to require the `x-admin-key` header (dev mode is
+// open + warned when unset).
 @Controller('war')
+@UseGuards(AdminAuthGuard)
 export class WarAdminController {
   constructor(private readonly war: WarStateService) {}
 

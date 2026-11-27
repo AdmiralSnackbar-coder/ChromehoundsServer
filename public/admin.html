@@ -206,6 +206,15 @@
       </div>
       <div class="hint">When a session settles with fewer than 2 real teams, a bot fills the missing side so the battle still resolves (only for war-registered players). The fight is resolved by the combat model — your side fights as a neutral human baseline, the bot rolls a random full build for the opposing faction (its parts' prices are its strength), and the log records kills, damage, fight duration, and the two build strengths.</div>
     </div>
+    <div class="card">
+      <h2>Roster Fill (display)</h2>
+      <div class="row">
+        <button id="act-roster-fill-on">Enable roster fill</button>
+        <button id="act-roster-fill-off" class="ghost">Disable roster fill</button>
+        <span id="st-roster-fill" class="badge">—</span>
+      </div>
+      <div class="hint">Display-only: tops up the caller's own roster to a full 6 and pushes a 6-bot opposing squad so both rosters render complete. Does not spawn entities or drive AI — the bots are not playable.</div>
+    </div>
   </div>
 
   <div class="card" style="margin-bottom:14px">
@@ -231,6 +240,7 @@ const factionName = {A:'Alpha',B:'Bravo',C:'Charlie'};
 let selectedArea = null;
 let polling = true;
 let botsOn = false;
+let rosterFillOn = false;
 let pollTimer = null;
 
 function fmt(n){ return (n==null||isNaN(n))?'—':Math.round(n).toLocaleString(); }
@@ -380,12 +390,15 @@ function renderSeason(season){
   el.innerHTML = down ? '<span class="badge bdown">DOWN</span>' : '<span class="badge bup">UP</span>';
   const bots = $('#st-bots');
   if(bots) bots.textContent = botsOn ? 'ON' : 'OFF';
+  const rf = $('#st-roster-fill');
+  if(rf) rf.textContent = rosterFillOn ? 'ON' : 'OFF';
 }
 
 async function refresh(){
   try{
     const s = await api('/');
     botsOn = !!s.botsEnabled;
+    rosterFillOn = !!s.rosterFillEnabled;
     renderSeason(s.season||{});
     renderFactions(s.factions||[]);
     renderAreas(s.areas||[]);
@@ -450,6 +463,8 @@ $('#act-down').addEventListener('click', ()=>runAct(()=>api('/down',{down:1})));
 $('#act-up').addEventListener('click', ()=>runAct(()=>api('/down',{down:0})));
 $('#act-bots-on').addEventListener('click', ()=>runAct(()=>api('/bots',{enabled:true})));
 $('#act-bots-off').addEventListener('click', ()=>runAct(()=>api('/bots',{enabled:false})));
+$('#act-roster-fill-on').addEventListener('click', ()=>runAct(()=>api('/roster-fill',{enabled:true})));
+$('#act-roster-fill-off').addEventListener('click', ()=>runAct(()=>api('/roster-fill',{enabled:false})));
 $('#act-clearprofile').addEventListener('click', ()=>{
   if(!confirm('Clear the saved online profile?')) return;
   runAct(()=>api('/clear-profile',{local:$('#prof-local').value==='true'}));

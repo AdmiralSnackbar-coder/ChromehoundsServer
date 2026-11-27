@@ -2,7 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { RemoteInfo } from 'dgram';
 import { BaseUdpService } from './base-udp.service';
 import { MessageDecoder } from '../utils/message-decoder.util';
-import { WarStateService, WarState } from '../war/war-state';
+import { WarStateService, WarState, WarSquad } from '../war/war-state';
+import { fillSquadWithBots, TEAM_SIZE } from '../war/roster-fill';
 
 const HEADER = 0x20;
 const SQUAD_BODY = 0x4e0;
@@ -70,10 +71,64 @@ export class SquadServerService extends BaseUdpService {
     const squad = this.war.findSquadFor(decoded);
     if (squad) {
       response.writeUInt8(0, HEADER); // status 0 = real team
-      WarState.packSquad(response, HEADER, squad);
+      // Phase 1 roster-fill: top up the caller's own roster to a full 6 so the
+      // client's own-team display shows a complete squad (real members kept).
+      // CLONE first — findSquadFor returns the live stored squad, and we must
+      // not push bots into war-state (which would persist them on save()).
+      const toSend: WarSquad = this.war.rosterFillEnabled
+        ? { ...squad, members: squad.members.map((m) => ({ ...m })) }
+        : squad;
+      if (this.war.rosterFillEnabled) fillSquadWithBots(toSend);
+      WarState.packSquad(response, HEADER, toSend);
     } else {
       response.writeUInt8(1, HEADER); // status 1 = empty team
     }
     this.sendResponse(response, rinfo);
+
+    // ---- OPPOSING team: 0x7001 wire-record push (Phase 1 roster-fill) -------
+    // When roster-fill is on, push a synthetic opposing-team record so the
+    // client's ENEMY roster shows 6 named bots. Display only — no entities.
+    if (this.war.rosterFillEnabled) {
+      let destXuid = 0n;
+      if (decoded.xuid) {
+        try {
+          destXuid = BigInt('0x' + decoded.xuid);
+        } catch {
+          destXuid = 0n;
+        }
+      }
+      this.sendResponse(this.buildOpposingFrame(destXuid), rinfo);
+    }
+  }
+
+  /** Builds a 0x7001 wire-record frame carrying a full 6-bot opposing roster.
+   *  Frame = [8B 8B-prefix][u64 dest][u32 0x7001][u16 size=0x4f8][u16 0]
+   *        + [0x4e0 squad body][13B gamertag][4B 0]  → 0x510 bytes total. */
+  private buildOpposingFrame(destXuid: bigint): Buffer {
+    const frame = Buffer.alloc(0x510);
+    // 8B prefix: type byte @+2 = 7 (normal record).
+    frame.writeUInt8(7, 2);
+    frame.writeBigUInt64LE(destXuid, 0x08);
+    frame.writeUInt32LE(0x7001, 0x10);
+    frame.writeUInt16LE(0x4f8, 0x14); // payload size
+    frame.writeUInt16LE(0x00, 0x16); // flags
+
+    const bodyOff = 0x18;
+    // 0x4e0 squad body, status 0 (real team) at the first body byte.
+    frame.writeUInt8(0, bodyOff);
+    const opposing: WarSquad = {
+      teamName: '',
+      ints: new Array(11).fill(0),
+      name2: '',
+      ints2: [0, 0],
+      emblem: new Array(16).fill(0).map(() => ({ shorts: [0, 0, 0, 0], chars: '\0\0\0' })),
+      members: [],
+    };
+    fillSquadWithBots(opposing, TEAM_SIZE); // 0 real → 6 bots
+    WarState.packSquad(frame, bodyOff, opposing);
+
+    // 13B gamertag field (body + 0x4f0) and the trailing 4B are left zero —
+    // already zero from Buffer.alloc.
+    return frame;
   }
 }

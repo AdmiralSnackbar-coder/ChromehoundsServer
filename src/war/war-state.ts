@@ -132,6 +132,8 @@ export interface WarStateData {
   warHistory: SeasonHistoryRecord[]; // completed seasons
   // --- bot simulation (P5) ---
   botsEnabled: boolean; // when true, lone real players face AI opponents
+  // --- roster-fill (Phase 1) ---
+  rosterFillEnabled: boolean; // when true, both squads show a full 6-bot roster (display only)
 }
 
 // --- tunables (WAR-BACKEND.md §6) -------------------------------------------
@@ -212,6 +214,7 @@ export class WarState {
           data.contributions = data.contributions ?? {};
           data.warHistory = data.warHistory ?? [];
           data.botsEnabled = data.botsEnabled ?? false;
+          data.rosterFillEnabled = data.rosterFillEnabled ?? false;
           return data;
         }
       } catch {
@@ -269,6 +272,7 @@ export class WarState {
       contributions: {},
       warHistory: [],
       botsEnabled: false,
+      rosterFillEnabled: false,
     };
     return fresh;
   }
@@ -423,6 +427,11 @@ export class WarState {
 
   setBotsEnabled(on: boolean): void {
     this.data.botsEnabled = !!on;
+    this.save();
+  }
+
+  setRosterFillEnabled(on: boolean): void {
+    this.data.rosterFillEnabled = !!on;
     this.save();
   }
 
@@ -865,5 +874,14 @@ export class WarStateService implements OnModuleInit {
 
   snapshot(): unknown {
     return this.state.snapshot();
+  }
+
+  // Roster-fill (Phase 1) accessors for the squad server + admin controller.
+  get rosterFillEnabled(): boolean {
+    return this.state.data.rosterFillEnabled;
+  }
+
+  setRosterFillEnabled(on: boolean): void {
+    this.state.setRosterFillEnabled(on);
   }
 }

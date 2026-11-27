@@ -85,6 +85,13 @@ export class WarAdminController {
     return { ok: true, botsEnabled: this.war.state.data.botsEnabled };
   }
 
+  /** Phase 1: toggle roster-fill (full 6-bot roster display on both sides). */
+  @Post('roster-fill')
+  rosterFill(@Body() dto: { enabled: boolean }) {
+    this.war.state.setRosterFillEnabled(Boolean(dto?.enabled));
+    return { ok: true, rosterFillEnabled: this.war.state.data.rosterFillEnabled };
+  }
+
   /** P4: NeroStatus byte 63 — 0 = up, 1 = down. */
   @Post('down')
   down(@Body() dto: { down: number }) {

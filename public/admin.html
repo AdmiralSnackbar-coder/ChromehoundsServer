@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neroimus War — Admin</title>
+<style>
+  :root{
+    --bg:#0b0d12; --panel:#12151d; --panel2:#171b25; --line:#232838;
+    --fg:#e6e9f0; --dim:#8a93a6; --accent:#4f8cff; --a:#ff5c5c; --b:#4fd1c5; --c:#e6c05c;
+    --ok:#43d17a; --err:#ff6b6b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+    font:14px/1.45 ui-monospace,Menlo,Consolas,monospace;padding:16px}
+  h1{font-size:18px;margin:0 0 4px}
+  h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);
+    margin:0 0 8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+  .grid{display:grid;gap:14px}
+  .cols-3{grid-template-columns:repeat(3,1fr)}
+  .cols-2{grid-template-columns:repeat(2,1fr)}
+  @media(max-width:900px){.cols-3,.cols-2{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+  .head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+  .meta{color:var(--dim);font-size:12px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+  label{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--dim)}
+  input,select{background:var(--panel2);border:1px solid var(--line);color:var(--fg);
+    border-radius:6px;padding:7px 9px;font:inherit;min-width:90px}
+  input[type=text],input[type=number]{width:110px}
+  button{background:var(--accent);border:none;color:#fff;border-radius:6px;padding:8px 12px;
+    font:inherit;cursor:pointer;font-weight:600}
+  button:hover{filter:brightness(1.1)}
+  button.ghost{background:transparent;border:1px solid var(--line);color:var(--dim)}
+  button.ghost:hover{color:var(--fg);border-color:var(--accent);filter:none}
+  button.danger{background:var(--err)}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+  th{color:var(--dim);font-weight:600;position:sticky;top:0;background:var(--panel)}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+  .area-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px}
+  .area{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:6px;
+    font-size:11px;text-align:center;cursor:pointer;user-select:none}
+  .area b{display:block;font-size:13px}
+  .area .own{font-size:10px}
+  .area[data-o="A"]{border-color:var(--a)}
+  .area[data-o="B"]{border-color:var(--b)}
+  .area[data-o="C"]{border-color:var(--c)}
+  .area.sel{outline:2px solid var(--accent)}
+  .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600}
+  .bA{background:rgba(255,92,92,.15);color:var(--a)}
+  .bB{background:rgba(79,209,197,.15);color:var(--b)}
+  .bC{background:rgba(230,192,92,.15);color:var(--c)}
+  .bdown{background:rgba(255,107,107,.18);color:var(--err)}
+  .bup{background:rgba(67,209,122,.15);color:var(--ok)}
+  .log{max-height:280px;overflow:auto;font-size:12px}
+  .log div{padding:4px 0;border-bottom:1px solid var(--line)}
+  .log .win{font-weight:700}
+  .msg{font-size:12px;color:var(--dim);margin-top:10px;white-space:pre-wrap;word-break:break-word;
+    max-height:160px;overflow:auto}
+  .msg.ok{color:var(--ok)} .msg.err{color:var(--err)}
+  .kv{display:flex;justify-content:space-between;font-size:12.5px;padding:3px 0;border-bottom:1px solid var(--line)}
+  .kv span:last-child{font-weight:600}
+  .hint{font-size:11px;color:var(--dim);margin-top:8px}
+  .dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px}
+  .dot.on{background:var(--ok);box-shadow:0 0 6px var(--ok)}
+  .dot.off{background:var(--dim)}
+  .spacer{flex:1}
+</style>
+</head>
+<body>
+  <div class="head">
+    <div>
+      <h1>Neroimus War — Admin Dashboard</h1>
+      <div class="meta" id="meta"><span class="dot off" id="livedot"></span> connecting…</div>
+    </div>
+    <div class="row">
+      <label>Admin key
+        <input type="text" id="admkey" placeholder="(dev: leave empty)">
+      </label>
+      <button id="refresh" class="ghost">Refresh</button>
+      <button id="toggle" class="ghost">Poll: on</button>
+    </div>
+  </div>
+
+  <div class="grid cols-3" style="margin-bottom:14px">
+    <div class="card">
+      <h2>Season &amp; Server</h2>
+      <div class="kv"><span>Season</span><span id="st-season">—</span></div>
+      <div class="kv"><span>Maintenance start</span><span id="st-ms">—</span></div>
+      <div class="kv"><span>Maintenance end</span><span id="st-me">—</span></div>
+      <div class="kv"><span>Server status</span><span id="st-down">—</span></div>
+    </div>
+    <div class="card">
+      <h2>Controls</h2>
+      <div class="row" style="flex-direction:column;align-items:stretch;gap:8px">
+        <button class="danger" id="act-reset" style="width:100%">Reset entire war state</button>
+        <div class="hint">Destructive: wipes factions, areas, log &amp; players.</div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Profile</h2>
+      <div class="row">
+        <label>Local
+          <select id="prof-local"><option value="false">no</option><option value="true">yes</option></select>
+        </label>
+        <button class="ghost" id="act-clearprofile">Clear saved profile</button>
+      </div>
+      <div class="hint">Fixes the "connecting to server" re-entry hang.</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:14px">
+    <h2>Factions</h2>
+    <div style="overflow:auto"><table id="factions"><thead></thead><tbody></tbody></table></div>
+  </div>
+
+  <div class="grid cols-2" style="margin-bottom:14px">
+    <div class="card">
+      <h2>Areas <span class="meta" style="font-weight:400">(click to target battle)</span></h2>
+      <div class="area-grid" id="areas"></div>
+    </div>
+    <div class="card">
+      <h2>Sortie Targets</h2>
+      <div style="overflow:auto;max-height:260px"><table id="sorties"><tbody></tbody></table></div>
+    </div>
+  </div>
+
+  <div class="grid cols-2" style="margin-bottom:14px">
+    <div class="card">
+      <h2>Players</h2>
+      <div style="overflow:auto;max-height:260px"><table id="players"><tbody></tbody></table></div>
+    </div>
+    <div class="card">
+      <h2>Squads</h2>
+      <div style="overflow:auto;max-height:260px"><table id="squads"><tbody></tbody></table></div>
+    </div>
+  </div>
+
+  <div class="grid cols-3" style="margin-bottom:14px">
+    <div class="card">
+      <h2>Apply Battle</h2>
+      <div class="row">
+        <label>Area <input type="number" id="b-area" placeholder="sel" min="1" max="22"></label>
+        <label>Winner
+          <select id="b-winner"><option>A</option><option>B</option><option>C</option></select>
+        </label>
+        <label>Delta <input type="number" id="b-delta" value="1000"></label>
+        <label>Note <input type="text" id="b-note" placeholder="optional"></label>
+        <button id="act-battle">Apply</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Tick Economy</h2>
+      <div class="row">
+        <label>Times <input type="number" id="t-times" value="1" min="1"></label>
+        <button id="act-tick">Run tick</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Roll Season</h2>
+      <div class="row">
+        <label>Winner
+          <select id="s-winner"><option value="">auto (most areas)</option><option>A</option><option>B</option><option>C</option></select>
+        </label>
+        <button id="act-roll">End season</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid cols-3" style="margin-bottom:14px">
+    <div class="card">
+      <h2>Set Sortie Target</h2>
+      <div class="row">
+        <label>Gamertag <input type="text" id="so-key" placeholder="gamertag"></label>
+        <label>Squad <input type="text" id="so-squad" placeholder="TEAM"></label>
+        <label>Area <input type="number" id="so-area" placeholder="sel" min="1" max="22"></label>
+        <button id="act-sortie">Set</button>
+      </div>
+      <div class="hint">Fill squad OR gamertag; area required.</div>
+    </div>
+    <div class="card">
+      <h2>Maintenance Window</h2>
+      <div class="row">
+        <label>Start ISO <input type="text" id="m-start" placeholder="2026-…T…Z"></label>
+        <label>End ISO <input type="text" id="m-end" placeholder="2026-…T…Z"></label>
+        <label>From(h) <input type="number" id="m-from" value="1" min="0"></label>
+        <label>Dur(h) <input type="number" id="m-dur" value="2" min="0"></label>
+        <button id="act-maint">Set</button>
+      </div>
+      <div class="hint">start+end if given, else from+dur (hours).</div>
+    </div>
+    <div class="card">
+      <h2>Server Down (NeroStatus)</h2>
+      <div class="row">
+        <button id="act-down" class="danger">Mark DOWN</button>
+        <button id="act-up" class="ghost">Mark UP</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:14px">
+    <h2>Battle Log</h2>
+    <div class="log" id="log"></div>
+  </div>
+
+  <div class="card">
+    <h2>Response</h2>
+    <div class="msg" id="msg">no request yet</div>
+  </div>
+
+<script>
+"use strict";
+const $ = (s)=>document.querySelector(s);
+const key = () => $('#admkey').value.trim();
+const savedKey = () => localStorage.getItem('war_admin_key') || '';
+$('#admkey').value = savedKey();
+$('#admkey').addEventListener('change', ()=>localStorage.setItem('war_admin_key', $('#admkey').value.trim()));
+
+const factionOrder = ['A','B','C'];
+const factionName = {A:'Alpha',B:'Bravo',C:'Charlie'};
+let selectedArea = null;
+let polling = true;
+let pollTimer = null;
+
+function fmt(n){ return (n==null||isNaN(n))?'—':Math.round(n).toLocaleString(); }
+function fmtD(s){ if(!s) return '—'; const d=new Date(s); return isNaN(d)?s:d.toISOString().replace('T',' ').slice(0,19)+'Z'; }
+
+function showMsg(text, ok=true){
+  const m=$('#msg');
+  m.className='msg '+(ok?'ok':'err');
+  m.textContent = typeof text==='string'?text:JSON.stringify(text,null,2);
+}
+
+async function api(path, body){
+  const res = await fetch('/war'+path, {
+    method: body ? 'POST':'GET',
+    headers: {
+      'Content-Type':'application/json',
+      'x-admin-key': key()
+    },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  let data;
+  try { data = await res.json(); } catch(e){ data = {raw: await res.text().catch(()=>'') }; }
+  if(!res.ok) throw new Error(res.status+' '+res.statusText+' — '+JSON.stringify(data));
+  return data;
+}
+
+function runAct(fn){
+  return Promise.resolve().then(fn).then(
+    (r)=>{ showMsg(r); refresh(); },
+    (e)=>{ showMsg('ERROR: '+e.message, false); }
+  );
+}
+
+const FAC_COLS = [
+  ['countryCode','Country'],
+  ['players','Players'],
+  ['numAreas','Areas'],
+  ['total_revenue','Revenue'],
+  ['fixedIncome','Fixed'],
+  ['population','Pop'],
+  ['troop_strength','Troops'],
+  ['price_index','PriceIdx'],
+  ['exchange_rate','ExchRate'],
+  ['research_level','ResLv'],
+  ['research_budget','Res$'],
+  ['military_budget','Mil$'],
+  ['maintenance_budget','Mnt$'],
+  ['dead','Dead']
+];
+
+function renderFactions(factions){
+  const by = {};
+  (factions||[]).forEach(f=>by[f.countryCode]=f);
+  const thead = $('#factions thead');
+  thead.innerHTML = '<tr><th>Faction</th>'+FAC_COLS.map(c=>`<th class="num">${c[1]}</th>`).join('')+'</tr>';
+  const tb = $('#factions tbody');
+  tb.innerHTML = factionOrder.map(code=>{
+    const f = by[code]||{};
+    return '<tr>'+`<td><span class="badge b${code}">${code} · ${factionName[code]}</span></td>`+
+      FAC_COLS.map(c=>`<td class="num">${c[1]==='Revenue'||c[1]==='Fixed'||c[1]==='Pop'||c[1]==='Troops'||c[1].endsWith('$')?fmt(f[c[0]]):f[c[0]]??'—'}</td>`).join('')+'</tr>';
+  }).join('');
+}
+
+function renderAreas(areas){
+  const box = $('#areas');
+  const list = (areas||[]).slice().sort((a,b)=>a.areaId-b.areaId);
+  if(!list.length){ box.innerHTML='<div class="hint">no areas</div>'; return; }
+  box.innerHTML = list.map(a=>{
+    const o = a.owner||'—';
+    const ownClass = o==='A'?'bA':o==='B'?'bB':o==='C'?'bC':'';
+    const cap = a.capital?' ★':'';
+    return `<div class="area ${a.areaId===selectedArea?'sel':''}" data-o="${o}" data-id="${a.areaId}">
+      <b>${a.areaId}${cap}</b>
+      <span class="own ${ownClass}">${o}</span>
+      <div>${fmt(a.points)} pt</div>
+    </div>`;
+  }).join('');
+  box.querySelectorAll('.area').forEach(el=>{
+    el.addEventListener('click', ()=>{
+      selectedArea = Number(el.dataset.id);
+      if(!$('#b-area').value) $('#b-area').value = selectedArea;
+      if(!$('#so-area').value) $('#so-area').value = selectedArea;
+      renderAreas(areas);
+    });
+  });
+}
+
+function renderSorties(targets){
+  const tb = $('#sorties tbody');
+  const rows = Object.entries(targets||{}).sort((a,b)=>a[1]-b[1]);
+  if(!rows.length){ tb.innerHTML='<tr><td class="hint">none</td></tr>'; return; }
+  tb.innerHTML = rows.map(([k,a])=>`<tr><td>${k}</td><td class="num">area ${a}</td></tr>`).join('');
+}
+
+function renderPlayers(players){
+  const tb = $('#players tbody');
+  const list = players||[];
+  if(!list.length){ tb.innerHTML='<tr><td class="hint">none</td></tr>'; return; }
+  const cols = Object.keys(list[0]);
+  tb.innerHTML = list.map(p=>'<tr>'+cols.map(c=>`<td>${c==='gamertag'?`<b>${p[c]}</b>`:fmt(p[c])}</td>`).join('')+'</tr>').join('');
+}
+
+function renderSquads(squads){
+  const tb = $('#squads tbody');
+  const list = squads||[];
+  if(!list.length){ tb.innerHTML='<tr><td class="hint">none</td></tr>'; return; }
+  const cols = Object.keys(list[0]);
+  tb.innerHTML = list.map(s=>'<tr>'+cols.map(c=>`<td>${fmt(s[c])}</td>`).join('')+'</tr>').join('');
+}
+
+function renderLog(battleLog){
+  const el = $('#log');
+  const list = (battleLog||[]).slice().sort((a,b)=>(b.timestamp||'')>(a.timestamp||'')?-1:1);
+  if(!list.length){ el.innerHTML='<div class="hint">no battles recorded</div>'; return; }
+  el.innerHTML = list.map(b=>{
+    const w = b.winner;
+    const ownClass = w==='A'?'bA':w==='B'?'bB':w==='C'?'bC':'';
+    return `<div>
+      <span class="win ${ownClass}">${w}</span>
+      area <b>${b.areaId}</b>
+      <span class="meta">Δ ${fmt(b.delta)}</span>
+      <span class="meta">${b.note?'— '+b.note:''}</span>
+      <span class="meta">${b.timestamp?fmtD(b.timestamp):''}</span>
+    </div>`;
+  }).join('');
+}
+
+function renderSeason(season){
+  $('#st-season').textContent = season?.season ?? '—';
+  $('#st-ms').textContent = fmtD(season?.maintenanceStart);
+  $('#st-me').textContent = fmtD(season?.maintenanceEnd);
+  const down = season?.serverDown;
+  const el = $('#st-down');
+  el.innerHTML = down ? '<span class="badge bdown">DOWN</span>' : '<span class="badge bup">UP</span>';
+}
+
+async function refresh(){
+  try{
+    const s = await api('/');
+    renderSeason(s.season||{});
+    renderFactions(s.factions||[]);
+    renderAreas(s.areas||[]);
+    renderSorties(s.sortieTargets||{});
+    renderPlayers(s.players||[]);
+    renderSquads(s.squads||[]);
+    renderLog(s.battleLog||s.battles||[]);
+    $('#livedot').className='dot on';
+    $('#meta').lastChild.textContent = ' live · updated '+new Date().toLocaleTimeString();
+  }catch(e){
+    $('#livedot').className='dot off';
+    $('#meta').lastChild.textContent = ' error · '+e.message;
+  }
+}
+
+function schedulePoll(){
+  if(pollTimer) clearTimeout(pollTimer);
+  if(!polling) return;
+  pollTimer = setTimeout(refresh, 5000);
+}
+function afterRefresh(){ schedulePoll(); }
+
+// wire controls
+$('#refresh').addEventListener('click', ()=>refresh().then(afterRefresh));
+$('#toggle').addEventListener('click', ()=>{
+  polling = !polling;
+  $('#toggle').textContent = 'Poll: '+(polling?'on':'off');
+  if(polling) refresh().then(afterRefresh); else if(pollTimer) clearTimeout(pollTimer);
+});
+
+$('#act-reset').addEventListener('click', ()=>{
+  if(!confirm('Reset the entire war state? This cannot be undone.')) return;
+  runAct(()=>api('/reset'));
+});
+$('#act-battle').addEventListener('click', ()=>{
+  const areaId = Number($('#b-area').value || selectedArea);
+  if(!areaId) return showMsg('pick an area', false);
+  runAct(()=>api('/battle',{areaId, winner:$('#b-winner').value, delta:Number($('#b-delta').value)||1000, note:$('#b-note').value||undefined}));
+});
+$('#act-tick').addEventListener('click', ()=>runAct(()=>api('/tick',{times:Number($('#t-times').value)||1})));
+$('#act-roll').addEventListener('click', ()=>{
+  const w = $('#s-winner').value;
+  if(!confirm('End the current season?')) return;
+  runAct(()=>api('/season/roll', w?{winner:w}:{}));
+});
+$('#act-sortie').addEventListener('click', ()=>{
+  const areaId = Number($('#so-area').value || selectedArea);
+  const squad = $('#so-squad').value.trim();
+  const gamertag = $('#so-key').value.trim();
+  if(!areaId) return showMsg('pick an area', false);
+  if(!squad && !gamertag) return showMsg('need gamertag or squad', false);
+  runAct(()=>api('/sortie', squad?{squad, areaId}:{gamertag, areaId}));
+});
+$('#act-maint').addEventListener('click', ()=>{
+  const start = $('#m-start').value.trim();
+  const end = $('#m-end').value.trim();
+  runAct(()=> start&&end
+    ? api('/maintenance',{start,end})
+    : api('/maintenance',{hoursFromNow:Number($('#m-from').value)||1, durationHours:Number($('#m-dur').value)||2}));
+});
+$('#act-down').addEventListener('click', ()=>runAct(()=>api('/down',{down:1})));
+$('#act-up').addEventListener('click', ()=>runAct(()=>api('/down',{down:0})));
+$('#act-clearprofile').addEventListener('click', ()=>{
+  if(!confirm('Clear the saved online profile?')) return;
+  runAct(()=>api('/clear-profile',{local:$('#prof-local').value==='true'}));
+});
+
+refresh().then(afterRefresh);
+</script>
+</body>
+</html>

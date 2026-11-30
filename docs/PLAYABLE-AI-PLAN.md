@@ -388,23 +388,28 @@ Phase 5 depends on all.
   ally hounds. The real test requires a 6v6 war session where the server fills
   11 seats and the host enables AI on those hound entities via `RegidentFunc.lua`.
 
-## 6. Immediate Next Steps
+## 6. Full War AI Match — IMPLEMENTED
 
-1. **6v6 war match test (BLOCKING):** The real test needs a war match where the
-   12 `houndG_I` entities exist:
-   - Server fills 11 seats with bot identities (`POST /war/bots/generate-and-register`)
-   - Host joins the war match (1 human seat)
-   - `RegidentFunc.lua` timer enables AI on the 11 non-player hounds:
-     enable AI + follow (player's team) / attack (enemy team)
-   - Verify ally hounds appear and follow; verify with a second instance that
-     remote peers see them
-2. **Server-side (can proceed now):**
-   - Integrate bot roster with war state (DONE: `registerBotRoster`)
-   - Add bot chat injection via game-server UDP (port 1207)
-   - Wire `SendSync(id, f1, f2)` to forward bot chat/state to peers
-3. **RE (can proceed now):**
-   - Confirm the hound entity names in a 6v6 war match (`hound0_0`..`hound1_5`)
-   - Determine if AI-enabled hounds set a network-sync flag
+A complete 6v6 war AI match system is now implemented. See `WAR-AI-MATCH.md`.
+
+- **Server-side:** `WarBotFillService` auto-fills any 6v6 session with 11 bots
+  (5 friendly public + 6 enemy private). Verified: session details show 11 bot
+  XUIDs with 1 open public slot for the human host.
+- **Host-side:** `docs/war-ai-host.lua` — append to `RegidentFunc.lua`; a timer
+  enables AI on `hound1_X`/`hound0_X` (follow) and `hound2_X` (attack) entities.
+- **Endpoints:** `GET/POST /war-bots/*` for status, preview, fill, clear.
+- **Env:** `WAR_BOT_FILL_ENABLED`, `WAR_BOT_FILL_POLL_MS`.
+
+### Remaining test
+Run the actual war match with the host AI script installed and verify bot hounds
+move/fight. If the match hangs waiting for XNet peers, the bots need simulated
+peers (host-side transport) — the "Option C" fallback.
+
+## 7. Original Next Steps (superseded)
+
+1. ~~6v6 war match test~~ — server fill implemented, see WAR-AI-MATCH.md
+2. Server-side: bot chat injection via game-server UDP (port 1207) — TODO
+3. RE: confirm hound entity names in a 6v6 war match — TODO (script tries all variants)
 
 ---
 

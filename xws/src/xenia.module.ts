@@ -9,6 +9,7 @@ import { RecentModule } from './recent/recent.module';
 import { LogsModule } from './logs/logs.module';
 import { TeardownModule } from './teardown/teardown.module';
 import { EventsGatewayModule } from './events/events-gateway.module';
+import { WarBotsModule } from './war-bots/war-bots.module';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'path';
 
@@ -25,6 +26,7 @@ import { join } from 'path';
     LogsModule,
     TeardownModule,
     EventsGatewayModule,
+    WarBotsModule,
     ServeStaticModule.forRoot({
       rootPath: join(__dirname, '..', 'src/public'),
       serveRoot: '/',

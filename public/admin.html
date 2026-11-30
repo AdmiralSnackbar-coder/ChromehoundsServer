@@ -218,6 +218,36 @@
   </div>
 
   <div class="card" style="margin-bottom:14px">
+    <h2>Playable AI Bots <span class="meta" style="font-weight:400">(6v6 roster + chat)</span></h2>
+    <div class="grid cols-2">
+      <div>
+        <div class="row" style="margin-bottom:10px">
+          <label>Player faction
+            <select id="ai-faction"><option>A</option><option>B</option><option>C</option></select>
+          </label>
+          <label>Player XUID <input type="text" id="ai-xuid" placeholder="16-hex"></label>
+          <label>Seed <input type="number" id="ai-seed" placeholder="any" min="0"></label>
+          <button id="act-ai-gen">Generate</button>
+          <button id="act-ai-clear" class="danger">Clear</button>
+        </div>
+        <div class="row" style="margin-bottom:10px">
+          <label>Context
+            <select id="ai-ctx"><option>idle</option><option>greeting</option><option>kill</option><option>death</option><option>objective</option><option>tactical</option></select>
+          </label>
+          <button id="act-ai-chat" class="ghost">Chat sample</button>
+          <label>Match time(s) <input type="number" id="ai-time" value="30" min="0"></label>
+          <button id="act-ai-pending" class="ghost">Pending @ time</button>
+        </div>
+        <div class="kv"><span>Roster status</span><span id="st-ai">—</span></div>
+        <div class="hint">Generate builds a 6v6 bot roster (your side + a full opposing squad) and arms per-bot chat schedules. Chat sample / pending are preview-only.</div>
+      </div>
+      <div style="overflow:auto;max-height:220px">
+        <table id="ai-roster"><thead></thead><tbody></tbody></table>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:14px">
     <h2>Battle Log</h2>
     <div class="log" id="log"></div>
   </div>
@@ -469,6 +499,45 @@ $('#act-clearprofile').addEventListener('click', ()=>{
   if(!confirm('Clear the saved online profile?')) return;
   runAct(()=>api('/clear-profile',{local:$('#prof-local').value==='true'}));
 });
+
+// ---- Playable AI bots ----
+function renderAi(r){
+  const thead = $('#ai-roster thead'), tbody = $('#ai-roster tbody');
+  thead.innerHTML = '<tr><th>Bot</th><th>Faction</th><th>Team</th><th>#</th><th>XUID</th></tr>';
+  const bots = (r&&r.roster)||[];
+  tbody.innerHTML = bots.map(b=>{
+    const tc = b.team===0?'bA':'bB';
+    return `<tr><td><b>${b.gamertag}</b></td><td>${b.faction}</td><td><span class="badge ${tc}">${b.team===0?'ally':'enemy'}</span></td><td class="num">${b.index}</td><td>${b.xuidHex}</td></tr>`;
+  }).join('') || '<tr><td colspan="5" class="hint">no roster (POST generate first)</td></tr>';
+  $('#st-ai').textContent = bots.length ? `${bots.length} bots · ally ${r.playerSide} / enemy ${r.enemySide}` : 'no roster';
+}
+function aiErr(e){ showMsg('ERROR: '+e.message, false); }
+
+$('#act-ai-gen').addEventListener('click', ()=>{
+  const body = {
+    playerFaction: $('#ai-faction').value,
+    playerXuid: $('#ai-xuid').value.trim() || '0000000000000000',
+  };
+  if($('#ai-seed').value) body.seed = Number($('#ai-seed').value);
+  runAct(()=>api('/bots/generate-and-register', body).then(r=>{ renderAi(r); return r; }));
+});
+$('#act-ai-clear').addEventListener('click', ()=>{
+  runAct(()=>api('/bots/clear', {}).then(r=>{ renderAi(null); return r; }));
+});
+$('#act-ai-chat').addEventListener('click', ()=>{
+  runAct(()=>api('/bots/chat', {context: $('#ai-ctx').value}).then(r=>r.message));
+});
+$('#act-ai-pending').addEventListener('click', ()=>{
+  runAct(()=>api('/bots/chat/pending', {matchTimeSec: Number($('#ai-time').value)||0})
+    .then(r=>`${r.pending.length} due @ ${r.matchTimeSec}s:\n`+(r.pending||[]).map(p=>`  [${p.gamertag}] ${p.message}`).join('\n')||'  (none)')));
+});
+async function loadAiStatus(){
+  try{
+    const s = await api('/bots/status');
+    $('#st-ai').textContent = s.hasRoster ? `roster live · ${s.botCount} bots · ${s.chatSchedules} schedules` : 'no roster';
+  }catch(e){ /* roster is in-memory; ignore when absent */ }
+}
+loadAiStatus();
 
 refresh().then(afterRefresh);
 </script>

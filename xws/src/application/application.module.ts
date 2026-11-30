@@ -38,6 +38,7 @@ import { XStorageDeleteCommandHandler } from './commandHandlers/XStorageDeleteCo
 import { XStorageBuildServerPathCommandHandler } from './commandHandlers/XStorageBuildServerPathCommandHandler';
 import { GetTitleSessionsQueryHandler } from './queryHandlers/GetTitleSessionsQueryHandler';
 import { DeleteMyProfilesQueryHandler } from './queryHandlers/DeleteAllMyProfilesQueryHandler';
+import { WarBotsModule } from '../war-bots/war-bots.module';
 
 export const queryHandlers = [
   GetSessionsQueryHandler,
@@ -79,6 +80,7 @@ export const commandHandlers = [
     CqrsModule,
     PersistanceModule,
     RecentModule, // JoinSessionCommandHandler captures encounters via RecentService
+    WarBotsModule, // Fill 6v6 sessions with bots at creation time
     MongooseModule.forFeature([{ name: Session.name, schema: SessionSchema }]),
   ],
   providers: [...queryHandlers, ...commandHandlers],

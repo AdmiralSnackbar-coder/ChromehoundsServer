@@ -44,9 +44,10 @@ import Player from 'src/domain/aggregates/Player';
 import { GetPlayerQuery } from 'src/application/queries/GetPlayerQuery';
 import { FindPlayerQuery } from 'src/application/queries/FindPlayerQuery';
 import { Request, Response } from 'express';
+import { unlinkSync, existsSync, readFileSync, createReadStream } from 'fs';
+import path from 'path';
 import { mkdir, stat, writeFile } from 'fs/promises';
 import { join } from 'path';
-import { existsSync, readFileSync, createReadStream } from 'fs';
 import { UpdateLeaderboardCommand } from 'src/application/commands/UpdateLeaderboardCommand';
 import LeaderboardId from 'src/domain/value-objects/LeaderboardId';
 import { WriteStatsRequest } from '../requests/WriteStatsRequest';
@@ -171,6 +172,27 @@ export class SessionController {
       // If session is friends only then set friends only state for host.
       if (flags.isFriendsOnly) {
         player.state.setFriendsOnly();
+      }
+
+      // Clear the user's online profile to prevent the war-session-state
+      // re-entry hang. The game saves war session state in CH_OnlineProfile.bin
+      // during a mission; on re-entry it tries to resume that session and hangs.
+      // Clearing the profile forces a fresh entry while still allowing the
+      // profile to persist across simple reconnections (no new session).
+      try {
+        const xuidStr = request.xuid || (player ? player.xuid.value : '');
+        if (xuidStr) {
+          const profilePath = path.join(
+            'src', 'xstorage', 'user', xuidStr,
+            'title', titleId, 'CH_OnlineProfile.bin',
+          );
+          if (existsSync(profilePath)) {
+            unlinkSync(profilePath);
+            this.logger.log(`Cleared online profile for ${xuidStr} (new session)`);
+          }
+        }
+      } catch (e) {
+        this.logger.warn(`Failed to clear profile: ${e}`);
       }
 
       // If player doesn't exists add them to players table

@@ -36,6 +36,7 @@ import IpAddress from '../domain/value-objects/IpAddress';
 import TitleId from '../domain/value-objects/TitleId';
 import SessionId from '../domain/value-objects/SessionId';
 import SyntheticIp from '../domain/value-objects/SyntheticIp';
+import { XNetFakePeerService } from './xnet-fake-peer.service';
 
 export interface BotIdentity {
   xuid: string;
@@ -65,6 +66,7 @@ export class WarBotFillService implements OnModuleInit, OnModuleDestroy {
     private readonly sessions: ISessionRepository,
     @Inject(IPlayerRepositorySymbol)
     private readonly players: IPlayerRepository,
+    private readonly fakePeer: XNetFakePeerService,
   ) {}
 
   onModuleInit(): void {
@@ -81,20 +83,26 @@ export class WarBotFillService implements OnModuleInit, OnModuleDestroy {
     if (this.timer) clearInterval(this.timer);
   }
 
-  /** Generate 11 bot identities: 5 friendly (public) + 6 enemy (private). */
+  /** Generate 11 bot identities pointing at the fake-peer listener. */
   generateBots(seed = 0): BotIdentity[] {
     const bots: BotIdentity[] = [];
+    const peerPort = Number(process.env.XNET_PEER_PORT || 12000);
     for (let i = 0; i < 11; i++) {
       const tag = i + 1;
       const mac = this.deriveMac(seed, tag);
       const xuid = this.deriveXuid(seed, tag);
+      const gamertag = (BOT_NAMES[(seed + i) % BOT_NAMES.length] + tag).slice(0, 15);
       bots.push({
         xuid,
-        gamertag: (BOT_NAMES[(seed + i) % BOT_NAMES.length] + tag).slice(0, 15),
+        gamertag,
         macAddress: mac,
-        hostAddress: SyntheticIp.fromMac(new MacAddress(mac)).value,
+        // Point at the XNet fake-peer listener so the host's Winsock
+        // connects to us instead of an unreachable synthetic IP.
+        hostAddress: '127.0.0.1',
         machineId: this.deriveXuid(seed + 7, tag),
       });
+      // Register with the fake-peer service so it knows this identity
+      this.fakePeer.registerBot({ xuid, gamertag, macAddress: mac });
     }
     return bots;
   }

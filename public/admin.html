@@ -247,6 +247,56 @@
     </div>
   </div>
 
+  <div class="grid cols-2" style="margin-bottom:14px">
+    <div class="card">
+      <h2>Server Info</h2>
+      <div class="kv"><span>State file</span><span id="info-state-file">—</span></div>
+      <div class="kv"><span>Season</span><span id="info-season">—</span></div>
+      <div class="kv"><span>Auth mode</span><span id="info-auth">—</span></div>
+      <div class="kv"><span>Uptime</span><span id="info-uptime">—</span></div>
+      <div class="kv"><span>Node</span><span id="info-node">—</span></div>
+      <div class="kv"><span>Platform</span><span id="info-platform">—</span></div>
+    </div>
+    <div class="card">
+      <h2>Export / Import State</h2>
+      <div class="row" style="margin-bottom:8px">
+        <button class="ghost" id="act-export-copy">Copy JSON</button>
+        <button class="ghost" id="act-export-dl">Download .json</button>
+      </div>
+      <textarea id="import-text" placeholder="Paste full war-state JSON here…" style="width:100%;height:80px;background:var(--panel2);border:1px solid var(--line);color:var(--fg);border-radius:6px;padding:7px 9px;font:inherit;resize:vertical"></textarea>
+      <div class="row" style="margin-top:8px">
+        <button class="danger" id="act-import">Restore from paste</button>
+      </div>
+      <div class="hint">Replaces the entire live war state. Destructive — export a backup first.</div>
+    </div>
+  </div>
+
+  <div class="grid cols-2" style="margin-bottom:14px">
+    <div class="card">
+      <h2>Battle Log CSV Export</h2>
+      <div class="row">
+        <button class="ghost" id="act-csv-copy">Copy CSV</button>
+        <button class="ghost" id="act-csv-dl">Download .csv</button>
+      </div>
+      <div class="hint">Columns: at, areaId, winner, delta, flipped, note, mode, kills, damage, durationSec</div>
+    </div>
+    <div class="card">
+      <h2>Contributions Leaderboard</h2>
+      <div style="overflow:auto;max-height:260px"><table id="contribs"><thead></thead><tbody></tbody></table></div>
+    </div>
+  </div>
+
+  <div class="grid cols-2" style="margin-bottom:14px">
+    <div class="card">
+      <h2>War History (Past Seasons)</h2>
+      <div style="overflow:auto;max-height:260px" id="war-history"></div>
+    </div>
+    <div class="card">
+      <h2>Bridge Ledger (Processed Battles)</h2>
+      <div style="overflow:auto;max-height:260px"><table id="bridge-ledger"><thead></thead><tbody></tbody></table></div>
+    </div>
+  </div>
+
   <div class="card" style="margin-bottom:14px">
     <h2>Battle Log</h2>
     <div class="log" id="log"></div>
@@ -272,6 +322,7 @@ let polling = true;
 let botsOn = false;
 let rosterFillOn = false;
 let pollTimer = null;
+let snapshot = null;
 
 function fmt(n){ return (n==null||isNaN(n))?'—':Math.round(n).toLocaleString(); }
 function fmtD(s){ if(!s) return '—'; const d=new Date(s); return isNaN(d)?s:d.toISOString().replace('T',' ').slice(0,19)+'Z'; }
@@ -424,9 +475,81 @@ function renderSeason(season){
   if(rf) rf.textContent = rosterFillOn ? 'ON' : 'OFF';
 }
 
+function renderContributions(contrib){
+  const tb = $('#contribs tbody');
+  const rows = Object.entries(contrib||{})
+    .map(([tag, c])=>({tag, battles:c.battles??0, wins:c.wins??0}))
+    .sort((a,b)=>b.wins-a.wins || b.battles-a.battles);
+  const thead = $('#contribs thead');
+  if(!thead.children.length) thead.innerHTML='<tr><th>Gamertag</th><th class="num">Battles</th><th class="num">Wins</th></tr>';
+  if(!rows.length){ tb.innerHTML='<tr><td colspan="3" class="hint">no contributions</td></tr>'; return; }
+  tb.innerHTML = rows.map(r=>`<tr><td><b>${r.tag}</b></td><td class="num">${r.battles}</td><td class="num">${r.wins}</td></tr>`).join('');
+}
+
+function renderWarHistory(history){
+  const el = $('#war-history');
+  const list = (history||[]).slice().sort((a,b)=>(b.season||0)-(a.season||0) || ((b.endedAt||'').localeCompare(a.endedAt||'')));
+  if(!list.length){ el.innerHTML='<div class="hint">no completed seasons yet</div>'; return; }
+  el.innerHTML = list.map(h=>{
+    const own = h.areasOwned||{};
+    const ownerClass = h.winner==='A'?'bA':h.winner==='B'?'bB':h.winner==='C'?'bC':'';
+    const ownerBadge = h.winner==='none' ? '<span class="badge">none</span>' : `<span class="badge ${ownerClass}">${h.winner}</span>`;
+    const share = Object.entries(own).map(([f,n])=>`${f} ${n}`).join(' · ');
+    return `<div>
+      <b>S${h.season}</b> ${ownerBadge}
+      <span class="meta">${share?share:''}</span>
+      <span class="meta">${fmtD(h.endedAt)}</span>
+    </div>`;
+  }).join('');
+}
+
+function renderBridgeLedger(ledger){
+  const tb = $('#bridge-ledger tbody');
+  const thead = $('#bridge-ledger thead');
+  if(!thead.children.length) thead.innerHTML='<tr><th>Session</th><th>Area</th><th>Winner</th><th class="num">Δ</th><th>Mode</th><th>When</th></tr>';
+  const rows = Object.entries(ledger||{})
+    .map(([id, r])=>({id, ...r}))
+    .sort((a,b)=>(b.at||'').localeCompare(a.at||''));
+  if(!rows.length){ tb.innerHTML='<tr><td colspan="6" class="hint">no processed battles</td></tr>'; return; }
+  tb.innerHTML = rows.map(r=>{
+    const wClass = r.winner==='A'?'bA':r.winner==='B'?'bB':r.winner==='C'?'bC':'';
+    return `<tr><td title="${r.id}">${r.id.slice(0,8)}</td><td>${r.areaId}</td><td><span class="badge ${wClass}">${r.winner}</span></td><td class="num">${fmt(r.delta)}</td><td>${r.mode||'—'}</td><td>${fmtD(r.at)}</td></tr>`;
+  }).join('');
+}
+
+async function loadInfo(){
+  try{
+    const i = await api('/info');
+    $('#info-state-file').textContent = i.stateFile||'—';
+    $('#info-season').textContent = i.season??'—';
+    const a = $('#info-auth'); a.textContent = i.authMode||'—';
+    a.className = i.authMode==='open' ? 'badge bdown' : 'badge bup';
+    const up = Math.round(i.uptimeSec||0);
+    const h=Math.floor(up/3600), m=Math.floor((up%3600)/60);
+    $('#info-uptime').textContent = `${h}h ${m}m ${up%60}s`;
+    $('#info-node').textContent = i.nodeVersion||'—';
+    $('#info-platform').textContent = i.platform||'—';
+  }catch(e){ /* info endpoint optional */ }
+}
+
+function csvEscape(v){
+  const s = v==null?'':String(v);
+  return /[",\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s;
+}
+function battlesToCsv(battles){
+  const cols = ['at','areaId','winner','delta','flipped','note','mode','kills','damage','durationSec','buildStrength'];
+  const head = cols.join(',');
+  const lines = (battles||[]).map(b=>cols.map(c=>{
+    if(c==='buildStrength') return csvEscape(b.buildStrength?`${b.buildStrength.real}/${b.buildStrength.bot}`:'');
+    return csvEscape(b[c]);
+  }).join(','));
+  return [head].concat(lines).join('\n');
+}
+
 async function refresh(){
   try{
     const s = await api('/');
+    snapshot = s;
     botsOn = !!s.botsEnabled;
     rosterFillOn = !!s.rosterFillEnabled;
     renderSeason(s.season||{});
@@ -436,6 +559,9 @@ async function refresh(){
     renderPlayers(s.players||[]);
     renderSquads(s.squads||[]);
     renderLog(s.battleLog||s.battles||[]);
+    renderContributions(s.contributions||{});
+    renderWarHistory(s.warHistory||[]);
+    renderBridgeLedger(s.processedBattles||{});
     $('#livedot').className='dot on';
     $('#meta').lastChild.textContent = ' live · updated '+new Date().toLocaleTimeString();
   }catch(e){
@@ -539,6 +665,53 @@ async function loadAiStatus(){
   }catch(e){ /* roster is in-memory; ignore when absent */ }
 }
 loadAiStatus();
+loadInfo();
+
+// ---- Server info / export / import / CSV ----
+$('#act-export-copy').addEventListener('click', ()=>{
+  if(!snapshot) return showMsg('no snapshot loaded yet', false);
+  const text = JSON.stringify(snapshot, null, 2);
+  navigator.clipboard.writeText(text).then(
+    ()=>showMsg('copied state JSON ('+text.length+' chars)'),
+    ()=>showMsg('clipboard blocked', false)
+  );
+});
+$('#act-export-dl').addEventListener('click', ()=>{
+  if(!snapshot) return showMsg('no snapshot loaded yet', false);
+  const blob = new Blob([JSON.stringify(snapshot, null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'war-state-'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+  showMsg('downloaded state JSON');
+});
+$('#act-import').addEventListener('click', ()=>{
+  const raw = $('#import-text').value.trim();
+  if(!raw) return showMsg('paste state JSON first', false);
+  let state;
+  try { state = JSON.parse(raw); } catch(e){ return showMsg('invalid JSON: '+e.message, false); }
+  if(!confirm('Replace the LIVE war state with this paste? This is destructive.')) return;
+  runAct(()=>api('/import',{state}));
+});
+$('#act-csv-copy').addEventListener('click', ()=>{
+  if(!snapshot) return showMsg('no snapshot loaded yet', false);
+  const text = battlesToCsv(snapshot.battles||[]);
+  navigator.clipboard.writeText(text).then(
+    ()=>showMsg('copied battle CSV ('+(snapshot.battles||[]).length+' rows)'),
+    ()=>showMsg('clipboard blocked', false)
+  );
+});
+$('#act-csv-dl').addEventListener('click', ()=>{
+  if(!snapshot) return showMsg('no snapshot loaded yet', false);
+  const blob = new Blob([battlesToCsv(snapshot.battles||[])], {type:'text/csv'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'battles-'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+  showMsg('downloaded battle CSV');
+});
 
 refresh().then(afterRefresh);
 </script>

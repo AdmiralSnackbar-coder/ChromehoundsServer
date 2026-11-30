@@ -1,9 +1,13 @@
 import { Body, Controller, Get, Post, Param } from '@nestjs/common';
 import { WarBotFillService } from './war-bots.service';
+import { XNetFakePeerService } from './xnet-fake-peer.service';
 
 @Controller('war-bots')
 export class WarBotsController {
-  constructor(private readonly bots: WarBotFillService) {}
+  constructor(
+    private readonly bots: WarBotFillService,
+    private readonly fakePeer: XNetFakePeerService,
+  ) {}
 
   @Get('status')
   status() {
@@ -11,6 +15,7 @@ export class WarBotsController {
       ok: true,
       enabled: process.env.WAR_BOT_FILL_ENABLED !== 'false',
       pollMs: Number(process.env.WAR_BOT_FILL_POLL_MS || 5000),
+      xnetPeer: this.fakePeer.getStatus(),
     };
   }
 

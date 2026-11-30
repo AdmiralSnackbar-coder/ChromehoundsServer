@@ -903,6 +903,26 @@ export class WarStateService implements OnModuleInit {
     return this.state.snapshot();
   }
 
+  /** Replace the live state with a full WarStateData snapshot (admin import).
+   *  Validates shape, applies the same forward-compat defaults load() does,
+   *  recomputes derived counts, and persists to disk. */
+  importState(payload: unknown): void {
+    if (!payload || typeof payload !== 'object') throw new Error('body must be an object');
+    const parsed = payload as Record<string, unknown>;
+    if (parsed.version !== 1) throw new Error('state.version must be 1');
+    if (!Array.isArray(parsed.factions)) throw new Error('state.factions must be an array');
+    const data = parsed as unknown as WarStateData;
+    data.sortieTargets = data.sortieTargets ?? {};
+    data.processedBattles = data.processedBattles ?? {};
+    data.contributions = data.contributions ?? {};
+    data.warHistory = data.warHistory ?? [];
+    data.botsEnabled = data.botsEnabled ?? false;
+    data.rosterFillEnabled = data.rosterFillEnabled ?? false;
+    this.state.data = data;
+    this.state.recompute();
+    this.state.save();
+  }
+
   // Roster-fill (Phase 1) accessors for the squad server + admin controller.
   get rosterFillEnabled(): boolean {
     return this.state.data.rosterFillEnabled;

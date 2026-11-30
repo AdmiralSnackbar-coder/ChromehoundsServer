@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { join } from 'path';
 import { WarStateService } from './war-state';
 import { AdminAuthGuard } from './admin-auth.guard';
 import {
@@ -284,6 +285,27 @@ export class WarAdminController {
         cleared.length === 0
           ? 'no saved profile files found — set XWS_XSTORAGE_ROOT (and CLIENT_XSTORAGE_ROOT with local:true) if your install lives elsewhere'
           : undefined,
+    };
+  }
+
+  /** Replace the live war state with a full snapshot (admin import/restore). */
+  @Post('import')
+  importState(@Body() body: { state?: unknown }) {
+    const state = body && body.state !== undefined ? body.state : body;
+    this.war.importState(state);
+    return { ok: true, state: this.war.state.snapshot() };
+  }
+
+  /** Server info for the admin dashboard. */
+  @Get('info')
+  info() {
+    return {
+      stateFile: process.env.WAR_STATE_FILE || join(process.cwd(), 'war-state.json'),
+      season: this.war.state.data.season.season,
+      authMode: process.env.WAR_ADMIN_KEY ? 'key' : 'open',
+      uptimeSec: Math.round(process.uptime()),
+      nodeVersion: process.version,
+      platform: process.platform,
     };
   }
 }

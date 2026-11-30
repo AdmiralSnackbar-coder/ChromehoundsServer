@@ -166,9 +166,9 @@ export class WarBotFillService implements OnModuleInit, OnModuleDestroy {
       }
 
       // The game splits 6v6 teams itself (Combas), not via public/private slots.
-      // With the observed 11 public + 1 private layout, put all bots in public
-      // slots so they don't exhaust the single private slot.
-      members.set(xuid, false);
+      // Leave one public slot open for the human host to join (observed layout:
+      // 11 public + 1 private). Fill 10 public + 1 private = 11 bots.
+      members.set(xuid, i >= 10);
     }
 
     if (members.size > 0) {

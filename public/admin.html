@@ -511,8 +511,6 @@ function renderAi(r){
   }).join('') || '<tr><td colspan="5" class="hint">no roster (POST generate first)</td></tr>';
   $('#st-ai').textContent = bots.length ? `${bots.length} bots · ally ${r.playerSide} / enemy ${r.enemySide}` : 'no roster';
 }
-function aiErr(e){ showMsg('ERROR: '+e.message, false); }
-
 $('#act-ai-gen').addEventListener('click', ()=>{
   const body = {
     playerFaction: $('#ai-faction').value,
@@ -528,8 +526,11 @@ $('#act-ai-chat').addEventListener('click', ()=>{
   runAct(()=>api('/bots/chat', {context: $('#ai-ctx').value}).then(r=>r.message));
 });
 $('#act-ai-pending').addEventListener('click', ()=>{
-  runAct(()=>api('/bots/chat/pending', {matchTimeSec: Number($('#ai-time').value)||0})
-    .then(r=>`${r.pending.length} due @ ${r.matchTimeSec}s:\n`+(r.pending||[]).map(p=>`  [${p.gamertag}] ${p.message}`).join('\n')||'  (none)')));
+  runAct(async ()=>{
+    const r = await api('/bots/chat/pending', {matchTimeSec: Number($('#ai-time').value)||0});
+    const list = (r.pending||[]).map(p=>`  [${p.gamertag}] ${p.message}`).join('\n');
+    return `${r.pending.length} due @ ${r.matchTimeSec}s:\n${list || '  (none)'}`;
+  });
 });
 async function loadAiStatus(){
   try{

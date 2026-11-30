@@ -571,6 +571,33 @@ export class WarState {
 
   // --- P4: contributions / presidents / seasons / maintenance (§6) -----------
 
+  /** Register a bot player in the war state (for bot roster integration). */
+  registerBotPlayer(bot: { gamertag: string; xuidHex: string; faction: FactionCode }): void {
+    const key = bot.gamertag;
+    if (this.data.players[key]) return; // already registered
+    this.data.players[key] = {
+      gamertag: bot.gamertag,
+      xuidHex: bot.xuidHex,
+      faction: bot.faction,
+      squad: '',
+    };
+    this.recompute();
+    this.save();
+  }
+
+  /** Register an entire bot roster in the war state. */
+  registerBotRoster(roster: Array<{ gamertag: string; xuidHex: string; faction: string }>): number {
+    let registered = 0;
+    for (const bot of roster) {
+      const faction = FACTION_CODES.includes(bot.faction as FactionCode)
+        ? (bot.faction as FactionCode)
+        : 'A';
+      this.registerBotPlayer({ gamertag: bot.gamertag, xuidHex: bot.xuidHex, faction });
+      registered++;
+    }
+    return registered;
+  }
+
   /** Bridge contribution: every session member fought; winners won. */
   addContribution(gamertag: string, won: boolean): void {
     const key = (gamertag || '').trim();

@@ -98,6 +98,40 @@ export class WarAdminController {
     return { ok: true, rosterFillEnabled: this.war.state.data.rosterFillEnabled };
   }
 
+  /** Register a bot roster in the war state (for contribution tracking). */
+  @Post('bots/register')
+  botsRegister(@Body() dto: { roster: Array<{ gamertag: string; xuidHex: string; faction: string }> }) {
+    if (!dto?.roster || !Array.isArray(dto.roster)) {
+      return { ok: false, error: 'roster array required' };
+    }
+    const count = this.war.state.registerBotRoster(dto.roster);
+    return { ok: true, registered: count };
+  }
+
+  /** Generate + register a bot roster in one step. */
+  @Post('bots/generate-and-register')
+  botsGenerateAndRegister(@Body() dto: { playerFaction: string; playerXuid: string; seed?: number }) {
+    const faction = (dto.playerFaction || 'A').toUpperCase() as 'A' | 'B' | 'C';
+    if (!['A', 'B', 'C'].includes(faction)) {
+      return { ok: false, error: 'invalid faction (A/B/C)' };
+    }
+    const roster = generateBotRoster(faction, dto.playerXuid || '0000000000000000', dto.seed);
+    const count = this.war.state.registerBotRoster(roster);
+    this.botRoster = roster;
+    this.botChatSchedules.clear();
+    for (const bot of roster) {
+      this.botChatSchedules.set(bot.xuidHex, generateChatSchedule(bot.xuidHex, 300));
+    }
+    return {
+      ok: true,
+      generated: roster.length,
+      registered: count,
+      playerSide: roster.filter((b) => b.team === 0).length,
+      enemySide: roster.filter((b) => b.team === 1).length,
+      roster,
+    };
+  }
+
   // ---- Playable AI bot roster (Phase 2 of PLAYABLE-AI-PLAN.md) ----
 
   private botRoster: BotIdentity[] | null = null;

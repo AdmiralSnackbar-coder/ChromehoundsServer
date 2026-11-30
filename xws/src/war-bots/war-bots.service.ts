@@ -116,7 +116,13 @@ export class WarBotFillService implements OnModuleInit, OnModuleDestroy {
     for (const doc of docs) {
       const id = doc.id.value;
       if (this.processed.has(id)) continue;
-      if (doc.publicSlotsCount !== 6 || doc.privateSlotsCount !== 6) continue;
+      // The game creates war sessions as 11 public + 1 private slots
+      // (1 host + 11 guests in one visible team). Accept both 11+1 and 6+6.
+      const isWarSession =
+        (doc.publicSlotsCount === 11 && doc.privateSlotsCount === 1) ||
+        (doc.publicSlotsCount === 6 && doc.privateSlotsCount === 6) ||
+        (doc.publicSlotsCount + doc.privateSlotsCount === 12);
+      if (!isWarSession) continue;
 
       const playerCount = doc.players.size;
       if (playerCount >= 12) continue;
@@ -159,8 +165,10 @@ export class WarBotFillService implements OnModuleInit, OnModuleDestroy {
         await this.players.save(player);
       }
 
-      // First 5 bots -> public (friendly, team A), last 6 -> private (enemy, team B)
-      members.set(xuid, i >= 5);
+      // The game splits 6v6 teams itself (Combas), not via public/private slots.
+      // With the observed 11 public + 1 private layout, put all bots in public
+      // slots so they don't exhaust the single private slot.
+      members.set(xuid, false);
     }
 
     if (members.size > 0) {

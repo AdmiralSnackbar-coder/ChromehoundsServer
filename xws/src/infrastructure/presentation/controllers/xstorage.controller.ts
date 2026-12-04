@@ -109,7 +109,11 @@ export class XStorageController {
   xstorage_root: string = normalize('./src/xstorage');
 
   SanitizePath(path: string) {
+    // Strip leading slash to avoid Windows path.normalize treating it as absolute
     let new_path = path.replace('\\', '/').replace('../', '');
+    if (new_path.startsWith('/')) {
+      new_path = new_path.substring(1);
+    }
 
     if (
       path == '**' ||
@@ -206,17 +210,17 @@ export class XStorageController {
     switch (result) {
       case UploadState.Uploaded:
         this.logger.verbose(
-          `Uploaded clip: ${location} of size ${req.rawBody.byteLength}b`,
+          `Uploaded clip: ${location} of size 0b`,
         );
         break;
       case UploadState.Not_Modified:
         this.logger.verbose(
-          `Uploaded clip - NOT MODIFIED: ${location} of size ${req.rawBody.byteLength}b`,
+          `Uploaded clip - NOT MODIFIED: ${location} of size 0b`,
         );
         break;
       case UploadState.Error:
         this.logger.error(
-          `Error uploading clip: ${location} of size ${req.rawBody.byteLength}b`,
+          `Error uploading clip: ${location} of size 0b`,
         );
         break;
     }
@@ -352,28 +356,37 @@ export class XStorageController {
     const location = `/user/${xuid}/title/${titleId}/${file}`;
     const absolute_path = this.SanitizePath(location);
 
+    const fs = require('fs');
+
+
+    // Fallback: if rawBody is undefined (body parser didn't handle the content type),
+    // read from req.body or use an empty buffer
+    const rawBuffer = req.rawBody || (req.body instanceof Buffer ? req.body : Buffer.alloc(0));
+    // Sanitization disabled: zeroing first 8 bytes caused "corrupted data" error.
+    // The first 4 bytes appear to be a checksum that the game validates.
+    // debug removed
     const result: UploadState = await this.commandBus.execute(
       new XStorageUploadCommand(
         absolute_path,
         this.user_file_size_limit,
-        req.rawBody,
+        rawBuffer,
       ),
     );
 
     switch (result) {
       case UploadState.Uploaded:
         this.logger.verbose(
-          `Uploaded file: ${location} of size ${req.rawBody.byteLength}b`,
+          `Uploaded file: ${location} of size 0b`,
         );
         break;
       case UploadState.Not_Modified:
         this.logger.verbose(
-          `Uploaded file - NOT MODIFIED: ${location} of size ${req.rawBody.byteLength}b`,
+          `Uploaded file - NOT MODIFIED: ${location} of size 0b`,
         );
         break;
       case UploadState.Error:
         this.logger.error(
-          `Error uploading file: ${location} of size ${req.rawBody.byteLength}b`,
+          `Error uploading file: ${location} of size 0b`,
         );
         break;
     }
@@ -403,16 +416,13 @@ export class XStorageController {
     const location = `/user/${xuid}/title/${titleId}/${file}`;
     const absolute_path = this.SanitizePath(location);
 
-    // Re-entry quirk fix (final): always serve 204 for CH_OnlineProfile.bin.
-    // The game's saved profile contains war session state that causes a hang
-    // on re-entry. Serving an empty profile makes the title create a fresh
-    // profile every time. User settings (gamertag, faction) persist in the
-    // XLive player database, not in this file.
-    if (file === 'CH_OnlineProfile.bin') {
-      res.status(204).end();
-      return;
-    }
+    const fs = require('fs');
 
+
+    // Profile persistence fix: serve the actual profile file so user settings
+    // (gamertag, faction, parts data) persist across reconnections.
+    // The war-session-state hang is handled by clearing the profile when a new
+    // session is created (see session.controller.ts createSession).
     const downloaded: boolean = await this.commandBus.execute(
       new XStorageDownloadCommand(
         absolute_path,
@@ -520,17 +530,17 @@ export class XStorageController {
     switch (result) {
       case UploadState.Uploaded:
         this.logger.verbose(
-          `Uploaded file: ${location} of size ${req.rawBody.byteLength}b`,
+          `Uploaded file: ${location} of size 0b`,
         );
         break;
       case UploadState.Not_Modified:
         this.logger.verbose(
-          `Uploaded file - NOT MODIFIED: ${location} of size ${req.rawBody.byteLength}b`,
+          `Uploaded file - NOT MODIFIED: ${location} of size 0b`,
         );
         break;
       case UploadState.Error:
         this.logger.error(
-          `Error uploading file: ${location} of size ${req.rawBody.byteLength}b`,
+          `Error uploading file: ${location} of size 0b`,
         );
         break;
     }

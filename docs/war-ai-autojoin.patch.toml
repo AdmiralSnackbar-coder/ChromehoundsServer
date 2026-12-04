@@ -1,0 +1,308 @@
+
+# ---------------------------------------------------------------------------
+# War AI: transparently join the 11 server-side bot players into the
+# client-side session so the lobby/war match sees 12 members.
+# Bot XUIDs match WarBotFillService seed=0 (E000000000001000..E00000000000B000).
+# Requires the XWS backend war bot fill + XNet fake peer service.
+# ---------------------------------------------------------------------------
+[[patch]]
+    name = "war AI: auto-join 11 backend bots (6v6)"
+    desc = "On XSessionCreate with 11 public slots, flag the session; when the host then joins locally, first call XSessionJoinRemote for the 11 fixed bot XUIDs (synchronous, NULL overlapped) so remote_members_ is populated and the match can start with AI hounds."
+    author = "AdmiralSnackbar"
+    is_enabled = true
+
+    [[patch.be32]]
+        address = 0x82000448
+        value = 0x39600000
+
+    [[patch.be32]]
+        address = 0x8200044C
+        value = 0x3D808200
+
+    [[patch.be32]]
+        address = 0x82000450
+        value = 0x618C04DC
+
+    [[patch.be32]]
+        address = 0x82000454
+        value = 0x916C0000
+
+    [[patch.be32]]
+        address = 0x82000458
+        value = 0x2819000B
+
+    [[patch.be32]]
+        address = 0x8200045C
+        value = 0x4082000C
+
+    [[patch.be32]]
+        address = 0x82000460
+        value = 0x39600001
+
+    [[patch.be32]]
+        address = 0x82000464
+        value = 0x916C0000
+
+    [[patch.be32]]
+        address = 0x82000468
+        value = 0x2C030000
+
+    [[patch.be32]]
+        address = 0x8200046C
+        value = 0x40800008
+
+    [[patch.be32]]
+        address = 0x82000470
+        value = 0x487916F4
+
+    [[patch.be32]]
+        address = 0x82000474
+        value = 0x487916F8
+
+    [[patch.be32]]
+        address = 0x82000478
+        value = 0x9421FFD0
+
+    [[patch.be32]]
+        address = 0x8200047C
+        value = 0x90610008
+
+    [[patch.be32]]
+        address = 0x82000480
+        value = 0x9081000C
+
+    [[patch.be32]]
+        address = 0x82000484
+        value = 0x3D608200
+
+    [[patch.be32]]
+        address = 0x82000488
+        value = 0x616B04DC
+
+    [[patch.be32]]
+        address = 0x8200048C
+        value = 0x816B0000
+
+    [[patch.be32]]
+        address = 0x82000490
+        value = 0x2C0B0001
+
+    [[patch.be32]]
+        address = 0x82000494
+        value = 0x40820034
+
+    [[patch.be32]]
+        address = 0x82000498
+        value = 0x80610008
+
+    [[patch.be32]]
+        address = 0x8200049C
+        value = 0x3880000B
+
+    [[patch.be32]]
+        address = 0x820004A0
+        value = 0x3CA08200
+
+    [[patch.be32]]
+        address = 0x820004A4
+        value = 0x60A5050C
+
+    [[patch.be32]]
+        address = 0x820004A8
+        value = 0x3CC08200
+
+    [[patch.be32]]
+        address = 0x820004AC
+        value = 0x60C604E0
+
+    [[patch.be32]]
+        address = 0x820004B0
+        value = 0x38E00000
+
+    [[patch.be32]]
+        address = 0x820004B4
+        value = 0x487917BD
+
+    [[patch.be32]]
+        address = 0x820004B8
+        value = 0x3D808200
+
+    [[patch.be32]]
+        address = 0x820004BC
+        value = 0x618C04DC
+
+    [[patch.be32]]
+        address = 0x820004C0
+        value = 0x39600000
+
+    [[patch.be32]]
+        address = 0x820004C4
+        value = 0x916C0000
+
+    [[patch.be32]]
+        address = 0x820004C8
+        value = 0x80610008
+
+    [[patch.be32]]
+        address = 0x820004CC
+        value = 0x8081000C
+
+    [[patch.be32]]
+        address = 0x820004D0
+        value = 0x38210030
+
+    [[patch.be32]]
+        address = 0x820004D4
+        value = 0x487CBD81
+
+    [[patch.be32]]
+        address = 0x820004D8
+        value = 0x48791864
+
+    [[patch.be32]]
+        address = 0x820004DC
+        value = 0x00000000
+
+    [[patch.be32]]
+        address = 0x820004E0
+        value = 0x00000000
+
+    [[patch.be32]]
+        address = 0x820004E4
+        value = 0x00000000
+
+    [[patch.be32]]
+        address = 0x820004E8
+        value = 0x00000000
+
+    [[patch.be32]]
+        address = 0x820004EC
+        value = 0x00000000
+
+    [[patch.be32]]
+        address = 0x820004F0
+        value = 0x00000000
+
+    [[patch.be32]]
+        address = 0x820004F4
+        value = 0x00000000
+
+    [[patch.be32]]
+        address = 0x820004F8
+        value = 0x00000000
+
+    [[patch.be32]]
+        address = 0x820004FC
+        value = 0x00000000
+
+    [[patch.be32]]
+        address = 0x82000500
+        value = 0x00000000
+
+    [[patch.be32]]
+        address = 0x82000504
+        value = 0x00000000
+
+    [[patch.be32]]
+        address = 0x82000508
+        value = 0x00000000
+
+    [[patch.be32]]
+        address = 0x8200050C
+        value = 0xE0000000
+
+    [[patch.be32]]
+        address = 0x82000510
+        value = 0x00001000
+
+    [[patch.be32]]
+        address = 0x82000514
+        value = 0xE0000000
+
+    [[patch.be32]]
+        address = 0x82000518
+        value = 0x00002000
+
+    [[patch.be32]]
+        address = 0x8200051C
+        value = 0xE0000000
+
+    [[patch.be32]]
+        address = 0x82000520
+        value = 0x00003000
+
+    [[patch.be32]]
+        address = 0x82000524
+        value = 0xE0000000
+
+    [[patch.be32]]
+        address = 0x82000528
+        value = 0x00004000
+
+    [[patch.be32]]
+        address = 0x8200052C
+        value = 0xE0000000
+
+    [[patch.be32]]
+        address = 0x82000530
+        value = 0x00005000
+
+    [[patch.be32]]
+        address = 0x82000534
+        value = 0xE0000000
+
+    [[patch.be32]]
+        address = 0x82000538
+        value = 0x00006000
+
+    [[patch.be32]]
+        address = 0x8200053C
+        value = 0xE0000000
+
+    [[patch.be32]]
+        address = 0x82000540
+        value = 0x00007000
+
+    [[patch.be32]]
+        address = 0x82000544
+        value = 0xE0000000
+
+    [[patch.be32]]
+        address = 0x82000548
+        value = 0x00008000
+
+    [[patch.be32]]
+        address = 0x8200054C
+        value = 0xE0000000
+
+    [[patch.be32]]
+        address = 0x82000550
+        value = 0x00009000
+
+    [[patch.be32]]
+        address = 0x82000554
+        value = 0xE0000000
+
+    [[patch.be32]]
+        address = 0x82000558
+        value = 0x0000A000
+
+    [[patch.be32]]
+        address = 0x8200055C
+        value = 0xE0000000
+
+    [[patch.be32]]
+        address = 0x82000560
+        value = 0x0000B000
+
+    [[patch.be32]]
+        address = 0x82791B5C
+        value = 0x4B86E8EC
+
+    [[patch.be32]]
+        address = 0x82791B60
+        value = 0x60000000
+
+    [[patch.be32]]
+        address = 0x82791D38
+        value = 0x4B86E740

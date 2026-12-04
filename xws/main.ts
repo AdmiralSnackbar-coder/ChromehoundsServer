@@ -10,6 +10,7 @@ import helmet from 'helmet';
 import { ConsoleLogger } from '@nestjs/common';
 import { WsAdapter } from '@nestjs/platform-ws';
 import fs from 'fs';
+import express from 'express';
 
 async function bootstrap() {
   const logger = new ConsoleLogger('Main');
@@ -21,8 +22,17 @@ async function bootstrap() {
   }
 
   const app = await NestFactory.create<NestExpressApplication>(XeniaModule, {
-    rawBody: true,
+    bodyParser: false,
   });
+
+  // Parse raw bodies for binary XStorage uploads (application/octet-stream)
+  // Body parsers: JSON for API endpoints, raw for binary XStorage uploads
+  // Parse binary bodies first (before JSON parser)
+  app.use(express.raw({ type: 'application/octet-stream', limit: '10mb' }));
+  app.use(express.raw({ type: 'application/binary', limit: '10mb' }));
+  // Then JSON and form data
+  app.use(express.json({ limit: '10mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
   // Live-events WebSocket (`/events`) uses raw `ws` (not socket.io) to match the
   // client's libcurl plain-WebSocket. See EventsGateway.
@@ -43,6 +53,10 @@ async function bootstrap() {
     const document = SwaggerModule.createDocument(app, config);
     SwaggerModule.setup('api', app, document);
   }
+
+  // Parse raw bodies for binary XStorage uploads (application/octet-stream)
+  // Parse raw bodies for ALL content types (XStorage uploads are binary)
+
 
   app.enableCors();
   app.use(

@@ -7,7 +7,7 @@ import path from 'path';
 import { HttpStatus } from '@nestjs/common/enums/http-status.enum';
 import { stat } from 'fs/promises';
 import { ICommandHandler, CommandHandler } from '@nestjs/cqrs';
-import { createReadStream, existsSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { XStorageDownloadCommand } from '../commands/XStorageDownloadCommand';
 
 @CommandHandler(XStorageDownloadCommand)
@@ -35,9 +35,19 @@ export class XStorageDownloadCommandHandler implements ICommandHandler<XStorageD
 
     command.response.set('Content-Creation-Time', stats.birthtimeMs.toString());
     command.response.set('Content-Length', stats.size.toString());
-    const stream = createReadStream(command.path);
-    stream.pipe(command.response);
 
+    // Read from disk
+    const buffer = readFileSync(command.path);
+
+    // Fix profile checksum on download: recompute CRC32 of data[8:] and store
+    // as big-endian in the first 4 bytes. The game validates this checksum.
+    if (command.path.includes('CH_OnlineProfile')) {
+      const crc = require('zlib').crc32(buffer.subarray(8));
+      buffer.writeUInt32BE(crc, 0);
+    }
+
+    // Serve from buffer
+    command.response.end(buffer);
     return true;
   }
 }

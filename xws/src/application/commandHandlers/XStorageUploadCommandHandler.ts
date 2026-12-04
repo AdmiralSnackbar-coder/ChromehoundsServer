@@ -34,10 +34,20 @@ export class XStorageUploadCommandHandler implements ICommandHandler<XStorageUpl
       return UploadState.Error;
     }
 
-    // Profile is stored as-is. The re-entry quirk is handled by serving
-    // 204 (empty) on read in the controller.
+    // Fix profile checksum: recompute CRC32 of data[8:] and store as big-endian
+    // in the first 4 bytes. The game validates this checksum on read.
+    if (dir_path.name === 'CH_OnlineProfile') {
+      const crc = require('zlib').crc32(buffer.subarray(8));
+      buffer.writeUInt32BE(crc, 0);
+    }
 
     let result = UploadState.Uploaded;
+
+    // DEBUG: log the path and dir
+    try {
+      const fs_debug = require('fs');
+      fs_debug.writeFileSync('C:/Users/JVT/Desktop/ai work/debug_upload.txt', 'path=' + command.path + '\ndir=' + dir_path.dir + '\ndir_exists=' + existsSync(dir_path.dir) + '\nbuffer_size=' + buffer.byteLength + '\n');
+    } catch (e) {}
 
     if (!existsSync(dir_path.dir)) {
       try {
@@ -48,13 +58,12 @@ export class XStorageUploadCommandHandler implements ICommandHandler<XStorageUpl
     }
 
     try {
+      const fs_sync = require('fs');
+      fs_sync.writeFileSync(command.path + '.debug', 'path=' + command.path + ' cwd=' + process.cwd() + ' name=' + dir_path.name + '\n');
       if (existsSync(command.path)) {
         const file_buffer = await readFile(command.path);
 
         if (file_buffer.compare(buffer) == 0) {
-          // Content matches — nothing to write, but return Uploaded (0)
-          // instead of Not_Modified (1) so the game doesn't interpret
-          // "not modified" as "save failed."
           result = UploadState.Uploaded;
         } else {
           await writeFile(command.path, buffer);
@@ -64,7 +73,9 @@ export class XStorageUploadCommandHandler implements ICommandHandler<XStorageUpl
         await writeFile(command.path, buffer);
         result = UploadState.Uploaded;
       }
-    } catch {
+    } catch (e) {
+      const fs_sync = require('fs');
+      fs_sync.writeFileSync(command.path + '.debug', 'ERROR: ' + e.message + ' path=' + command.path + ' cwd=' + process.cwd() + '\n');
       result = UploadState.Error;
     }
 

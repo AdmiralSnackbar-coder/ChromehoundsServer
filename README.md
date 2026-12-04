@@ -40,6 +40,42 @@ them with a real persistent war:
 - **War re-entry fix** — clearing the saved online profile restores the
   fresh-entry path (see Operational rules).
 
+It's something I'm still continuing to work on and improve. Possibly adding new features in the future. OpenCombas servers are up and running but I thought this would help give people freedom to run their own if needed. And I don't think the OpenCombas server logic is public yet so here's a version that may work for those interested.
+
+https://github.com/AdmiralSnackbar-coder/ChromehoundsServer
+
+Builds on the OpenCombas codebase.
+
+Implements dynamic territory ownership.
+
+Adds persistent squads and player contributions.
+
+Implements faction economies and shops.
+
+Adds presidents, seasons and faction rotation.
+
+Processes battle results to determine territory changes.
+
+Includes a custom web-based administration dashboard.
+
+Has simulated bot battles, so the map can continue changing even when nobody is online.
+
+Feature Comparison
+
+Feature	OpenCombas	ChromehoundsServer
+Xenia support	Yes	Yes
+6v6 free battles	Yes	Yes
+Persistent Neroimus War	No	Yes
+Dynamic territory ownership	No	Yes
+Persistent squads	No	Yes
+War economy	Static data	Dynamic faction economy
+Faction shops	Static data	Dynamic
+Seasons and presidents	No	Yes
+Simulated bot battles	Not documented	Yes
+Web administration dashboard	Not documented	Yes
+Battle result integration	No	Yes
+Automated tests	Not specified	107 documented tests
+
 ## Validation
 
 - 107 automated checks across `smoke/smoke_udp.py` (34), `smoke/smoke_war.py`

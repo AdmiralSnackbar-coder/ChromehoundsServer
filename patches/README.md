@@ -30,3 +30,26 @@ server". Saves (POST) are still accepted and stored during the session.
 Apply \patches/xws/infrastructure/presentation/controllers/xstorage.controller.ts\
 to your XWS install and rebuild.
 
+## Xenia-Canary — zero-XUID safety guard (client patch)
+
+When a guest connects with a **zero XUID** (no Xbox Live identity), the game can
+still receive a non-empty HTTP 200 response for its profile. After the title
+update (TU) finishes downloading, that stray response is enough to hang the
+client in "online mode" — the post-TU-download freeze.
+
+The guard lives in \XLiveBaseApp::XStorageDownloadToMemory\
+(\src/xenia/kernel/xam/apps/xlivebase_app.cc\). It drops the buffer when
+\xuid_owner == 0\ so the download surfaces as \FILE_NOT_FOUND\ instead of a
+bogus 200, and logs the case for diagnostics.
+
+Apply \patches/xenia/xlivebase_app.cc.patch\ to your Xenia-Canary checkout:
+
+\
+git apply patches/xenia/xlivebase_app.cc.patch\
+\
+
+Then rebuild. The change is two lines:
+\buffer\ loses its \const\ (so it can be cleared), and the new
+\if (!buffer.empty() && xuid_owner == 0)\ block clears it with an \XELOGI\.
+No other behaviour changes.
+

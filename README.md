@@ -80,6 +80,22 @@ them with a real persistent war:
 - The Xenia Canary netplay client from the OpenCombas releases.
 - Players own the game.
 
+## Windows Quick Start (double-click)
+
+| Script | What it does |
+|---|---|
+| `start-server.bat` | Menu: first-time setup, start/stop all services, open admin dashboard, reset war |
+| `stop-server.bat` | Stop all services (Mongo, XWS, war backend) |
+| `firewall.bat` | Add Windows Firewall rules for game + XWS + admin ports (run once, as admin) |
+| `setup-client.bat` | Write a validated `settings.toml` + `portable.txt` into a Xenia install folder |
+
+1. Run `start-server.bat` → **1** (setup) on first run, then **2** (start).
+2. In a second PC or the same LAN: run `setup-client.bat`, enter this machine's LAN IP and the Xenia install path.
+3. On first network play, run `firewall.bat` (admin) once.
+4. Admin dashboard: `http://localhost:5000/admin`.
+
+> Requires [Node.js 18+](https://nodejs.org) on PATH. Everything else (Mongo, XWS, builds) is bundled.
+
 ## Quickstart
 
 ```bash

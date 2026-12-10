@@ -44,7 +44,7 @@ import Player from 'src/domain/aggregates/Player';
 import { GetPlayerQuery } from 'src/application/queries/GetPlayerQuery';
 import { FindPlayerQuery } from 'src/application/queries/FindPlayerQuery';
 import { Request, Response } from 'express';
-import { unlinkSync, existsSync, readFileSync, createReadStream } from 'fs';
+import { existsSync, readFileSync, createReadStream } from 'fs';
 import path from 'path';
 import { mkdir, stat, writeFile } from 'fs/promises';
 import { join } from 'path';
@@ -116,7 +116,12 @@ export class SessionController {
     @Param('titleId') titleId: string,
     @Body() request: CreateSessionRequest,
   ) {
+    const started_at = Date.now();
     const flags = new SessionFlags(request.flags);
+
+    this.logger.log(
+      `[SessionController] createSession START titleId=${titleId} sessionId=${request.sessionId} flags=${flags.value} isHost=${flags.isHost} xuid=${request.xuid ?? 'none'} hostAddress=${request.hostAddress ?? 'none'} macAddress=${request.macAddress ?? 'none'} port=${request.port} publicSlots=${request.publicSlotsCount} privateSlots=${request.privateSlotsCount}`,
+    );
 
     if (flags.isHost) {
       this.logger.verbose('Host creating session: ' + request.sessionId);
@@ -174,26 +179,6 @@ export class SessionController {
         player.state.setFriendsOnly();
       }
 
-      // Clear the user's online profile to prevent the war-session-state
-      // re-entry hang. The game saves war session state in CH_OnlineProfile.bin
-      // during a mission; on re-entry it tries to resume that session and hangs.
-      // Clearing the profile forces a fresh entry while still allowing the
-      // profile to persist across simple reconnections (no new session).
-      try {
-        const xuidStr = request.xuid || (player ? player.xuid.value : '');
-        if (xuidStr) {
-          const profilePath = path.join(
-            'src', 'xstorage', 'user', xuidStr,
-            'title', titleId, 'CH_OnlineProfile.bin',
-          );
-          if (existsSync(profilePath)) {
-            unlinkSync(profilePath);
-            this.logger.log(`Cleared online profile for ${xuidStr} (new session)`);
-          }
-        }
-      } catch (e) {
-        this.logger.warn(`Failed to clear profile: ${e}`);
-      }
 
       // If player doesn't exists add them to players table
       if (flags.isAdvertised) {
@@ -207,6 +192,7 @@ export class SessionController {
       }
     } else {
       this.logger.verbose(`Peer joining session: ${request.sessionId}`);
+      this.logger.log(`[SessionController] createSession PEER_JOIN path sessionId=${request.sessionId}`);
 
       const session = await this.queryBus.execute(
         new GetSessionQuery(
@@ -219,6 +205,10 @@ export class SessionController {
         this.logger.error(`Session ${request.sessionId} was not found.`);
       }
     }
+
+    this.logger.log(
+      `[SessionController] createSession DONE titleId=${titleId} sessionId=${request.sessionId} in ${Date.now() - started_at}ms`,
+    );
   }
 
   @Get('/search')

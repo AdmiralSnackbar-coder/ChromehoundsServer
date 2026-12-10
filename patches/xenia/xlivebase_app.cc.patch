@@ -1,0 +1,23 @@
+diff --git a/src/xenia/kernel/xam/apps/xlivebase_app.cc b/src/xenia/kernel/xam/apps/xlivebase_app.cc
+index dc16d2cd8..a26ac43c6 100644
+--- a/src/xenia/kernel/xam/apps/xlivebase_app.cc
++++ b/src/xenia/kernel/xam/apps/xlivebase_app.cc
+@@ -1748,9 +1748,17 @@ X_HRESULT XLiveBaseApp::XStorageDownloadToMemory(uint32_t buffer_ptr,
+        facility_type != X_STORAGE_FACILITY::FACILITY_PER_USER_TITLE);
+ 
+   if (route_backend) {
+-    const std::vector<uint8_t> buffer =
++    std::vector<uint8_t> buffer =
+         kernel_state()->GetXboxLiveAPI()->XStorageDownload(item_to_download);
+ 
++    if (!buffer.empty() && xuid_owner == 0) {
++      XELOGI(
++          "{}: zero-XUID profile got a non-empty 200 response ({}b); forcing "
++          "FILE_NOT_FOUND to prevent the post-TU-download online-mode freeze",
++          __func__, buffer.size());
++      buffer.clear();
++    }
++
+     if (!buffer.empty()) {
+       if (buffer.size() > download_buffer.size_bytes()) {
+         XELOGI("{}: Provided file size {}b is larger than expected {}b",

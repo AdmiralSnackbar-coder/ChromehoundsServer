@@ -35,16 +35,23 @@ export class XNetController {
     required: false,
   })
   async getClientAddress(@RealIP() ip: string, @Query('mac') mac?: string) {
+    const started_at = Date.now();
+    this.logger.log(`[XNet] getClientAddress START ip=${ip} mac=${mac ?? 'none'}`);
+
     // Under GNS a console's online IP is the synthetic MAC-derived address, not
     // its real public IP. If the caller passes its MAC, return the authoritative
     // synthetic IP; otherwise fall back to the observed source IP (non-GNS).
     if (mac) {
-      return { address: SyntheticIp.fromMac(new MacAddress(mac)).value };
+      const synthetic = SyntheticIp.fromMac(new MacAddress(mac)).value;
+      this.logger.log(`[XNet] getClientAddress resolved via mac=${mac} -> ${synthetic}`);
+      return { address: synthetic };
     }
 
     const ipv4 = await this.commandBus.execute(
       new ProcessClientAddressCommand(ip),
     );
+
+    this.logger.log(`[XNet] getClientAddress resolved via source ip=${ip} -> ${ipv4} in ${Date.now() - started_at}ms`);
 
     return { address: ipv4 };
   }

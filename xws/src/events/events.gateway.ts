@@ -53,8 +53,13 @@ export class EventsGateway
     client: IdentifiedSocket,
     req: IncomingMessage,
   ): Promise<void> {
+    const started_at = Date.now();
+    const url = req.url ?? '';
+    this.logger.log(`[EventsGateway] handleConnection START ${url} headers=${JSON.stringify(Object.keys(req.headers))}`);
+
     const xuid = await this.resolveXuid(req);
     if (!xuid) {
+      this.logger.warn(`[EventsGateway] handleConnection REJECTED no/invalid xuid for ${url}`);
       client.close(1008, 'missing or invalid xuid');
       return;
     }
@@ -77,9 +82,12 @@ export class EventsGateway
       type: 'presence',
       payload: await this.friends.presenceFor(xuid),
     });
+
+    this.logger.log(`[EventsGateway] handleConnection DONE ${url} in ${Date.now() - started_at}ms`);
   }
 
   async handleDisconnect(client: IdentifiedSocket): Promise<void> {
+    const started_at = Date.now();
     const xuid = client.xuid;
     if (!xuid) return;
     const wentOffline = this.events.unregister(xuid, client);
@@ -105,6 +113,7 @@ export class EventsGateway
       }, this.teardownGraceMs);
       t.unref();
     }
+    this.logger.log(`[EventsGateway] handleDisconnect DONE ${xuid} in ${Date.now() - started_at}ms`);
   }
 
   onModuleDestroy(): void {
@@ -159,6 +168,7 @@ export class EventsGateway
       for (const client of this.server.clients) {
         const c = client as IdentifiedSocket;
         if (c.isAlive === false) {
+          this.logger.log('[EventsGateway] heartbeat terminating dead socket');
           c.terminate();
           continue;
         }

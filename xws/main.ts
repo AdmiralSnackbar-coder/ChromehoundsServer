@@ -30,6 +30,9 @@ async function bootstrap() {
   // Parse binary bodies first (before JSON parser)
   app.use(express.raw({ type: 'application/octet-stream', limit: '10mb' }));
   app.use(express.raw({ type: 'application/binary', limit: '10mb' }));
+  // The game sends binary XStorage blobs as form-urlencoded; keep them raw
+  // (Buffer) so the upload handler sees the real bytes instead of mangled form fields.
+  app.use(express.raw({ type: 'application/x-www-form-urlencoded', limit: '10mb' }));
   // Then JSON and form data
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));

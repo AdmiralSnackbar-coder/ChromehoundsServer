@@ -34,6 +34,9 @@ coverage/
 # Persistent war state (live data, not source)
 war-state.json
 
+# MongoDB binary + live data (large, runtime artifacts)
+mongo/
+
 # Xenia-WebServices vendor copy (MIT, Alex Newark) — extra artifacts
 xws/tmsa.zip
 xws/hero.jpg

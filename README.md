@@ -84,15 +84,32 @@ them with a real persistent war:
 
 | Script | What it does |
 |---|---|
-| `start-server.bat` | Menu: first-time setup, start/stop all services, open admin dashboard, reset war |
-| `stop-server.bat` | Stop all services (Mongo, XWS, war backend) |
+| `start-server.bat` | **The one you run.** Menu: first-time setup, start/stop all services, open admin dashboard, reset war |
+| `stop-server.bat` | Stop all services (Mongo, XWS, war backend). Also kills any stray node processes left over from a crash |
+| `restart-backends.bat` | Quickly restart just XWS + war backend (Mongo stays running). Use this after a backend crash — no need to restart Mongo |
 | `firewall.bat` | Add Windows Firewall rules for game + XWS + admin ports (run once, as admin) |
 | `setup-client.bat` | Write a validated `settings.toml` + `portable.txt` into a Xenia install folder |
+| `check-ports.ps1` | Quick check that all three ports (27017, 36000, 5000) are listening — run from a PowerShell window |
 
-1. Run `start-server.bat` → **1** (setup) on first run, then **2** (start).
-2. In a second PC or the same LAN: run `setup-client.bat`, enter this machine's LAN IP and the Xenia install path.
-3. On first network play, run `firewall.bat` (admin) once.
-4. Admin dashboard: `http://localhost:5000/admin`.
+### Typical day-to-day flow
+
+1. **First time only:** run `start-server.bat` → **1** (setup). This does `npm install` + build for both backends. Takes a few minutes.
+2. **Every time you play:** run `start-server.bat` → **2** (start). Wait for "All services running."
+3. **On a second PC (or same LAN):** run `setup-client.bat`, enter this machine's LAN IP and the Xenia install path.
+4. **First network play:** run `firewall.bat` (right-click → Run as administrator) once.
+5. **Admin dashboard:** `http://localhost:5000/admin` (option **3** in the menu, or open in a browser).
+6. **When you're done:** run `stop-server.bat`, or option **5** in the menu.
+
+### If something goes wrong
+
+| Symptom | Fix |
+|---|---|
+| A backend window closed by itself but Mongo is still up | Run `restart-backends.bat` — brings XWS + war back without touching Mongo |
+| Nothing works at all, or you changed PCs | Run `stop-server.bat` first (kills strays), then `start-server.bat` → **2** |
+| A `node.exe` process is stuck and ports won't free up | Run `stop-server.bat` — it now kills orphaned node processes too (not just the named windows) |
+| Mongo won't start / "WiredTiger" error | The data dir is corrupt. Delete `mongo\data\` (back it up first), re-run `start-server.bat` → **2** — a fresh one is created automatically |
+| Xenia freezes on Xbox Live sign-in | Almost always an orphaned node process holding port 36000. Run `stop-server.bat`, then `start-server.bat` → **2**, then retry in Xenia |
+| Game can't connect from another PC | Run `firewall.bat` (admin) again, and confirm the client's `settings.toml` has the correct LAN IP |
 
 > Requires [Node.js 18+](https://nodejs.org) on PATH. Everything else (Mongo, XWS, builds) is bundled.
 

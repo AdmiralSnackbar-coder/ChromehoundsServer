@@ -157,9 +157,13 @@ CH_Event_ComEnableAI("hound2_1", false)      -- disable
 CH_Event_ComFollowHound("hound2_1", "player")
 -- Make AI hound attack a target (takes string names)
 CH_Event_ComAttackHound("hound2_1", "player")
+-- Move AI hound to grid position (x, y) — takes string name + 2 numbers
+CH_Event_ComGoToGrid("hound2_1", 100.0, 200.0)
 -- Enable voice macro / reply order
 CH_Event_ComEnableVoiceMacro("hound2_1", 1)
 CH_Event_ComEnableReplyOrder("hound2_1", 1)
+-- Set attack true team base
+CH_Event_ComSetAttackTrueTeamBase("hound2_1")
 -- Get HP (returns number)
 local hp = CH_Event_ActorGetHp("hound2_1")
 -- Actor control (also takes string names)
@@ -167,11 +171,64 @@ CH_Event_ActorSetVisible("hound2_1", 1)
 CH_Event_ActorSetMoveSpeedScale("hound2_1", 1.0)
 CH_Event_ActorSetHp("hound2_1", 1000)
 CH_Event_ActorKill("hound2_1")
+CH_Event_ActorSetTargetPoint("hound2_1", x, y, z)
+CH_Event_ActorGetPosition("hound2_1")  -- returns x, y, z
+-- NPC control (takes string names)
+CH_Event_NPCSetTargetPoint("npc1", x, y)
+CH_Event_NPCSetTargetActor("npc1", "player")
+CH_Event_NPCSetParamId("npc1", id)
+CH_Event_NPCWeaponLock("npc1", 1)
+CH_Event_NPCTurnToPosition("npc1", x, y, z)
+CH_Event_NPCSetTrainState("npc1", state)
+CH_Event_NPCGetFindHoundCount()  -- returns count
+CH_Event_NPCGetAllNameByGroup(team, group)  -- returns list
+-- Chat / messaging
+CH_Event_MsgShow(msg)                    -- show message
+CH_Event_MsgShowId(id, duration)         -- show by ID
+CH_Event_MsgShowIdWithGamerTag(id, tag)  -- show with gamertag
+CH_Event_TalkPlay(id)                    -- play talk
+CH_Event_TalkStop(flag)                   -- stop talk
+CH_Event_TalkAssignTalker(id, name)      -- assign talker
 -- Timer registration (callback name, delay, param)
 CH_Event_RegistTimer("MyCallback", 1.0, 0)
 -- Mission finish (1=success, 2=fail)
 CH_Event_MissionFinish(1)
+-- Sync (host-only broadcast)
+CH_Event_SendSync(id, f1, f2)            -- broadcast {id, f1, f2}
+CH_Event_IsHost()                        -- host check
+CH_Event_RegistSync(name, callback)      -- register sync handler
+-- Actor registration
+CH_Event_RegistActorCheckHp(cb, name, param)   -- HP check callback
+CH_Event_RegistActorApproachPoint(cb, ...)     -- approach point
+CH_Event_RegistActorApproachActor(cb, ...)     -- approach actor
+CH_Event_RegistActorDestroy(cb, ...)           -- destroy check
+CH_Event_RegistActorAreaOver(cb, ...)          -- area over check
+CH_Event_RegistActorHitBulletCheck(cb, ...)    -- bullet hit check
+-- Combas
+CH_Event_SetCombasOwner(name, owner)     -- set combas owner
+CH_Event_CombasLock(name, flag)          -- lock combas
+CH_Event_GetCombasConnection(name)       -- name -> connection index
+-- Registration
+CH_Event_RegistPlayerAreaCheck(cb, area) -- area check
+CH_Event_RegistPlayerVoiceMacroCheck(cb, param, flag) -- voice macro check
 ```
+
+**Confirmed from game's own scripts (event_018.lua):**
+- Entity names are `"houndG_I"` (group, index) — e.g., "hound1_2", "hound2_1"
+- `"player"` is the special name for the human player's hound
+- AI commands take **string names directly** — no ActorFind needed
+- `ComEnableAI("hound", false)` disables AI, `ComEnableAI("hound", true)` enables it
+- The game uses these exact commands in single-player missions for enemy AI
+- `ComGoToGrid(name, x, y)` moves AI to a grid position (3 args: name + 2 floats)
+- `ComFollowHound(follower, target)` and `ComAttackHound(attacker, target)` both resolve names via the same resolver
+
+**Entity resolver (`0x82358ce0` / `0x82359c80`):**
+- Two resolvers: `0x82358ce0` (lowercase "player", "hound%d_%d", etc.) and `0x82359c80` (uppercase "PLAYER")
+- Entities stored in connection manager array at `connMgr+0x08`
+- Vtable methods: `[0x78]` validity, `[0x154]` go-to-grid, `[0x158]` AI enable, `[0x15c]` follow, `[0x160]` attack
+- The connection manager (`0x8290EEDC`) is the same one used by `GetCombasConnection` — networked entities
+
+**Multiplayer Lua script:** `docs/ai-hounds-multiplayer.lua` — complete 6v6 AI mission script with follow/attack/patrol behaviors, target selection, and chat system.
 
 **Confirmed from game's own scripts (event_018.lua):**
 - Entity names are `"houndG_I"` (group, index) — e.g., "hound1_2", "hound2_1"
@@ -302,21 +359,57 @@ Phase 5 depends on all.
 
 ---
 
-## 5. Immediate Next Steps
+## 5. In-Game Test Results (2026-11-30)
 
-1. **In-game test (user-side, blocking):** Enable 1 AI hound in a 2-player
-   session, verify remote visibility. Requires xenia netplay fork + a second
-   player. This is the ONLY remaining unknown for Option A.
-   - Lua snippet for the host's mission script:
-     ```lua
-     local hound = CH_Event_ActorFind("hound0_0")
-     CH_Event_ComEnableAI(hound, 1)
-     CH_Event_ComFollowHound(hound, CH_Event_ActorFind("player"))
-     ```
-2. **Read xws chat/matchmaking services** to identify bot injection points.
-   (Codebase task, can start now.)
-3. **Prototype Lua mission script** with 1 AI hound following the player.
-   (Can be drafted now; needs in-game test to validate.)
+### Setup discovery
+- `event_XXX.lua` mission scripts are NOT loaded from the extracted folder on the
+  netplay fork. Modifying `Event\lua\JIT\event_300.lua` had no effect — the game
+  uses a JIT-compiled/cached copy or the ISO.
+- `Event\lua\RegidentFunc.lua` (resident functions) IS loaded and executed.
+  Adding a `CH_Event_RegistTimer("AITestInit", 3.0, 0)` callback there works:
+  invincibility (`ActorSetMuteki("Player", true)`) and `MsgShow`/`MsgShowId`
+  messages appeared in-game.
+- Therefore: **inject AI setup via a timer registered in `RegidentFunc.lua`**,
+  not by editing mission scripts.
+
+### Confirmed working
+- `CH_Event_ActorFind(name)` returns true/false — used to probe which entities exist
+- `CH_Event_ComEnableAI(name, true)` works on found entities
+- `CH_Event_ComFollowHound(name, "Player")` works
+- `CH_Event_ActorSetMuteki("Player", true)` works (verified invincible in-game)
+- In Beginner Mission 1 (story), only ~2-4 names resolved — mostly `"player"` /
+  `"Player"` and a couple of map actors. **No ally hounds exist in story missions.**
+- `CH_Event_DbgPrint` at `0x82368de0` is a **no-op** (`li r3,0; blr`) — do not use
+  for logging. Use `CH_Event_MsgShow` / `MsgShowId` (on-screen) instead.
+
+### Critical conclusion
+- **6v6 hound entities (`houndG_I`) only exist in multiplayer war matches**, not
+  in single-player story missions. Single-instance story testing cannot validate
+  ally hounds. The real test requires a 6v6 war session where the server fills
+  11 seats and the host enables AI on those hound entities via `RegidentFunc.lua`.
+
+## 6. Full War AI Match — IMPLEMENTED
+
+A complete 6v6 war AI match system is now implemented. See `WAR-AI-MATCH.md`.
+
+- **Server-side:** `WarBotFillService` auto-fills any 6v6 session with 11 bots
+  (5 friendly public + 6 enemy private). Verified: session details show 11 bot
+  XUIDs with 1 open public slot for the human host.
+- **Host-side:** `docs/war-ai-host.lua` — append to `RegidentFunc.lua`; a timer
+  enables AI on `hound1_X`/`hound0_X` (follow) and `hound2_X` (attack) entities.
+- **Endpoints:** `GET/POST /war-bots/*` for status, preview, fill, clear.
+- **Env:** `WAR_BOT_FILL_ENABLED`, `WAR_BOT_FILL_POLL_MS`.
+
+### Remaining test
+Run the actual war match with the host AI script installed and verify bot hounds
+move/fight. If the match hangs waiting for XNet peers, the bots need simulated
+peers (host-side transport) — the "Option C" fallback.
+
+## 7. Original Next Steps (superseded)
+
+1. ~~6v6 war match test~~ — server fill implemented, see WAR-AI-MATCH.md
+2. Server-side: bot chat injection via game-server UDP (port 1207) — TODO
+3. RE: confirm hound entity names in a 6v6 war match — TODO (script tries all variants)
 
 ---
 

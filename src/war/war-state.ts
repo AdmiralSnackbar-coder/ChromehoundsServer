@@ -571,6 +571,33 @@ export class WarState {
 
   // --- P4: contributions / presidents / seasons / maintenance (§6) -----------
 
+  /** Register a bot player in the war state (for bot roster integration). */
+  registerBotPlayer(bot: { gamertag: string; xuidHex: string; faction: FactionCode }): void {
+    const key = bot.gamertag;
+    if (this.data.players[key]) return; // already registered
+    this.data.players[key] = {
+      gamertag: bot.gamertag,
+      xuidHex: bot.xuidHex,
+      faction: bot.faction,
+      squad: '',
+    };
+    this.recompute();
+    this.save();
+  }
+
+  /** Register an entire bot roster in the war state. */
+  registerBotRoster(roster: Array<{ gamertag: string; xuidHex: string; faction: string }>): number {
+    let registered = 0;
+    for (const bot of roster) {
+      const faction = FACTION_CODES.includes(bot.faction as FactionCode)
+        ? (bot.faction as FactionCode)
+        : 'A';
+      this.registerBotPlayer({ gamertag: bot.gamertag, xuidHex: bot.xuidHex, faction });
+      registered++;
+    }
+    return registered;
+  }
+
   /** Bridge contribution: every session member fought; winners won. */
   addContribution(gamertag: string, won: boolean): void {
     const key = (gamertag || '').trim();
@@ -874,6 +901,26 @@ export class WarStateService implements OnModuleInit {
 
   snapshot(): unknown {
     return this.state.snapshot();
+  }
+
+  /** Replace the live state with a full WarStateData snapshot (admin import).
+   *  Validates shape, applies the same forward-compat defaults load() does,
+   *  recomputes derived counts, and persists to disk. */
+  importState(payload: unknown): void {
+    if (!payload || typeof payload !== 'object') throw new Error('body must be an object');
+    const parsed = payload as Record<string, unknown>;
+    if (parsed.version !== 1) throw new Error('state.version must be 1');
+    if (!Array.isArray(parsed.factions)) throw new Error('state.factions must be an array');
+    const data = parsed as unknown as WarStateData;
+    data.sortieTargets = data.sortieTargets ?? {};
+    data.processedBattles = data.processedBattles ?? {};
+    data.contributions = data.contributions ?? {};
+    data.warHistory = data.warHistory ?? [];
+    data.botsEnabled = data.botsEnabled ?? false;
+    data.rosterFillEnabled = data.rosterFillEnabled ?? false;
+    this.state.data = data;
+    this.state.recompute();
+    this.state.save();
   }
 
   // Roster-fill (Phase 1) accessors for the squad server + admin controller.

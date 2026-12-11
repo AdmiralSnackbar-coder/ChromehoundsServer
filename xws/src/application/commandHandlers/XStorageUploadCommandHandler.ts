@@ -43,12 +43,6 @@ export class XStorageUploadCommandHandler implements ICommandHandler<XStorageUpl
 
     let result = UploadState.Uploaded;
 
-    // DEBUG: log the path and dir
-    try {
-      const fs_debug = require('fs');
-      fs_debug.writeFileSync('C:/Users/JVT/Desktop/ai work/debug_upload.txt', 'path=' + command.path + '\ndir=' + dir_path.dir + '\ndir_exists=' + existsSync(dir_path.dir) + '\nbuffer_size=' + buffer.byteLength + '\n');
-    } catch (e) {}
-
     if (!existsSync(dir_path.dir)) {
       try {
         await mkdir(dir_path.dir, { recursive: true });
@@ -58,8 +52,6 @@ export class XStorageUploadCommandHandler implements ICommandHandler<XStorageUpl
     }
 
     try {
-      const fs_sync = require('fs');
-      fs_sync.writeFileSync(command.path + '.debug', 'path=' + command.path + ' cwd=' + process.cwd() + ' name=' + dir_path.name + '\n');
       if (existsSync(command.path)) {
         const file_buffer = await readFile(command.path);
 
@@ -74,8 +66,6 @@ export class XStorageUploadCommandHandler implements ICommandHandler<XStorageUpl
         result = UploadState.Uploaded;
       }
     } catch (e) {
-      const fs_sync = require('fs');
-      fs_sync.writeFileSync(command.path + '.debug', 'ERROR: ' + e.message + ' path=' + command.path + ' cwd=' + process.cwd() + '\n');
       result = UploadState.Error;
     }
 

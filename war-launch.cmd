@@ -10,3 +10,4 @@ set "WAR_DEFAULT_AREA=0"
 set "XWS_MONGO_URI=mongodb://127.0.0.1:27017/xenia"
 set "XWS_XSTORAGE_ROOT=C:\Users\JVT\ChromehoundsServer\xws\src\xstorage"
 node dist\main
+

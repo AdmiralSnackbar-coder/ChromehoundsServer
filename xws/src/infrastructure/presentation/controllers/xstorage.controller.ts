@@ -419,10 +419,10 @@ export class XStorageController {
     const fs = require('fs');
 
 
-    // Profile persistence fix: serve the actual profile file so user settings
-    // (gamertag, faction, parts data) persist across reconnections.
-    // The war-session-state hang is handled by clearing the profile when a new
-    // session is created (see session.controller.ts createSession).
+    // Profile persistence: serve the actual profile file so user settings
+    // (gamertag, faction, parts data) persist across reconnections. The
+    // war-session re-entry hang is handled in the download handler, which
+    // resets the stale session flag (byte 0x10F) before serving.
     const downloaded: boolean = await this.commandBus.execute(
       new XStorageDownloadCommand(
         absolute_path,

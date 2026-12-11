@@ -24,25 +24,6 @@ export class XStorageDownloadCommandHandler implements ICommandHandler<XStorageD
 
     const dir_path = path.parse(command.path);
 
-    // --- Re-entry resume workaround -------------------------------------
-    // Chrome Hounds cannot reload a saved CH_OnlineProfile.bin: on re-entry
-    // it tries to resume the (already dead) war session and stalls with
-    // "The Chromehounds server is currently unavailable", never sending the
-    // 1215 world read. The profile a fresh login writes is byte-identical to
-    // the saved one, so no content tweak can avoid the resume path; the only
-    // reliable option is a fresh entry (204).
-    //
-    // We deliberately do NOT delete the file: the real profile stays on disk
-    // (and in the timestamped .preserved/.bak copies). The character/loadout
-    // live in the client save and war state + player record are server-side,
-    // so serving 204 does not lose progress.
-    if (process.env.CH_PROFILE_204 !== '0' && command.path.includes('CH_OnlineProfile')) {
-      this.logger.log(
-        `[XStorageDownload] CH_OnlineProfile -> 204 fresh entry (set CH_PROFILE_204=0 to serve 200)`,
-      );
-      throw new HttpException('No Content', HttpStatus.NO_CONTENT);
-    }
-
     if (!existsSync(command.path)) {
       this.logger.error(
         `[XStorageDownload] File not found: ${command.path}`,
@@ -70,11 +51,24 @@ export class XStorageDownloadCommandHandler implements ICommandHandler<XStorageD
     command.response.set('Content-Length', stats.size.toString());
 
     // Read from disk
-    const buffer = readFileSync(command.path);
+    let buffer = readFileSync(command.path);
 
-    // Fix profile checksum on download: recompute CRC32 of data[8:] and store
-    // as big-endian in the first 4 bytes. The game validates this checksum.
     if (command.path.includes('CH_OnlineProfile')) {
+      // Re-entry fix: byte 0x10F (271) flags "inside a war session". When it
+      // is 0x02 the client tries to resume the (already dead) war session and
+      // stalls with "The Chromehounds server is currently unavailable". Reset
+      // it to 0x01 (fresh entry) so the client takes the fresh-load path,
+      // which preserves the rest of the profile (character, loadout, etc).
+      if (buffer.length > 271 && buffer[271] === 0x02) {
+        this.logger.log(
+          `[XStorageDownload] CH_OnlineProfile: resetting war-session flag byte[271] 0x02 -> 0x01`,
+        );
+        buffer[271] = 0x01;
+      }
+
+      // Recompute CRC32 of data[8:] and store as big-endian in the first 4
+      // bytes. The game validates this checksum, and we may have just altered
+      // byte 271 above, so it must be recalculated after the change.
       const crc = require('zlib').crc32(buffer.subarray(8));
       buffer.writeUInt32BE(crc, 0);
     }

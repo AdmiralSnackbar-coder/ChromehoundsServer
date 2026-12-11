@@ -134,6 +134,36 @@ node dist/main.js
 The admin API listens on `:5000`; the game UDP services bind
 `1204, 1207, 1208, 1215, 1216, 1255, 1257, 1388, 1395, 1397`.
 
+## Public hosting
+
+To let players join over the internet (not just your LAN), four things
+must be true. The full walkthrough — port forwarding, VPS bring-up,
+TURN setup, security checklist, and troubleshooting — is in
+[**`docs/PUBLIC-HOSTING.md`**](docs/PUBLIC-HOSTING.md).
+
+1. **`services.json` must use a public address.**
+   `xws/src/titles/534507D4/services.json` hardcodes the LAN IP
+   (`192.168.0.194`). Change `"address"` to your public IP or a DDNS
+   hostname. This is the single most common "I opened the ports but it
+   won't connect" cause — check it first.
+
+2. **12 ports must be internet-reachable.** TCP `36000` (XWS) plus the
+   10 UDP game ports listed above. Either forward them on your home router
+   (§3 of the guide) or open them in a VPS/cloud security group (§4).
+   Keep `27017` (Mongo) on loopback — never expose it. P2P in-match is
+   client-side (STUN/TURN), so it adds **no** server-bound ports.
+
+3. **Set TURN credentials (optional but recommended).** Without them,
+   players behind symmetric NAT / CGNAT can reach the lobby but can't
+   join matches. Put `TURN_KEY_ID`, `TURN_API_TOKEN`, `TURN_TTL` in
+   **`xws/.env`** (Cloudflare Realtime tokens — see `xws/.env.template`
+   and §5 of the guide).
+
+4. **Lock down the admin API.** If `:5000` is reachable, set
+   `WAR_ADMIN_KEY` in the war backend's `.env` — otherwise every `/war`
+   endpoint is completely open. Restrict the port to your IP where
+   possible, and put XWS behind TLS (§6).
+
 ## Configuration
 
 | Variable | Default | Purpose |
